@@ -32,7 +32,7 @@ typedef struct {
 
 typedef struct {
     char mac[BLE_ADDR_STR_LEN + 1], name[BLE_NAME_MAX_LEN + 1];
-    bool has_irk, visible;
+    bool has_irk, visible, car;
     ble_crossing_t state;
     int rssi;
     int64_t last_seen_ms;
@@ -66,6 +66,7 @@ typedef struct {
 
 void ble_monitor_start(void);
 void ble_monitor_toggle_stay(void);
+esp_err_t ble_monitor_set_car_role(const char *mac, bool car, const char **error_message);
 esp_err_t ble_monitor_set_stay_minutes(int minutes);
 void ble_monitor_get_status(ble_monitor_status_t *out);
 size_t ble_monitor_get_devices(ble_nearby_device_t *out, size_t max_count,

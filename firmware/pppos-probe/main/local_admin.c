@@ -314,6 +314,7 @@ static void add_ble_config(cJSON *ble_json, const ble_monitor_status_t *ble, boo
         cJSON_AddStringToObject(item, "mac", d->mac);
         cJSON_AddStringToObject(item, "name", d->name);
         cJSON_AddBoolToObject(item, "hasIrk", d->has_irk);
+        cJSON_AddBoolToObject(item, "car", d->car);
         cJSON_AddStringToObject(item, "state", d->state == BLE_CROSSING_NEAR ? "NEAR" :
                                 d->state == BLE_CROSSING_FAR ? "FAR" : "UNKNOWN");
         if (d->visible) cJSON_AddNumberToObject(item, "rssi", d->rssi);
@@ -758,6 +759,28 @@ static esp_err_t ble_bind(httpd_req_t *req)
     if (err == ESP_ERR_NO_MEM) return local_http_reject(req, HTTPD_400_BAD_REQUEST, "已达 4 台设备上限");
     if (err == ESP_ERR_INVALID_ARG) return local_http_reject(req, HTTPD_400_BAD_REQUEST, "Invalid Bluetooth address");
     if (err != ESP_OK) return local_http_error(req, "500 Internal Server Error", "蓝牙绑定保存失败", false);
+    return accepted(req);
+}
+
+// Only changes the role of an already bound slot, so pairing stays untouched.
+static esp_err_t ble_role(httpd_req_t *req)
+{
+    if (local_http_authorize(req, false) == ACCESS_DENIED) return ESP_FAIL;
+    char body[160];
+    size_t len = 0;
+    if (local_http_recv_body(req, body, sizeof(body), &len) != ESP_OK || len != strlen(body))
+        return local_http_reject(req, HTTPD_400_BAD_REQUEST, "Invalid role payload");
+    cJSON *root = cJSON_ParseWithLengthOpts(body, len + 1, NULL, true);
+    const cJSON *mac_item = cJSON_GetObjectItemCaseSensitive(root, "mac");
+    const cJSON *car_item = cJSON_GetObjectItemCaseSensitive(root, "car");
+    const char *mac = cJSON_IsString(mac_item) ? mac_item->valuestring : NULL;
+    const char *reason = NULL;
+    esp_err_t err = mac && cJSON_IsBool(car_item) ?
+                     ble_monitor_set_car_role(mac, cJSON_IsTrue(car_item), &reason) : ESP_ERR_INVALID_ARG;
+    cJSON_Delete(root);
+    if (err == ESP_ERR_INVALID_ARG) return local_http_reject(req, HTTPD_400_BAD_REQUEST, reason ? reason : "Invalid role payload");
+    if (err == ESP_ERR_NO_MEM) return local_http_reject(req, HTTPD_400_BAD_REQUEST, reason ? reason : "车机槽位已满");
+    if (err != ESP_OK) return local_http_error(req, "500 Internal Server Error", reason ? reason : "车机标记保存失败", false);
     return accepted(req);
 }
 
@@ -1507,6 +1530,7 @@ void local_admin_start(void)
         { .uri = "/api/ble/pair", .method = HTTP_POST, .handler = ble_pair },
         { .uri = "/api/ble/unbind", .method = HTTP_POST, .handler = ble_unbind },
         { .uri = "/api/ble/bind", .method = HTTP_POST, .handler = ble_bind },
+        { .uri = "/api/ble/role", .method = HTTP_POST, .handler = ble_role },
         { .uri = "/api/ble/config", .method = HTTP_GET, .handler = ble_config },
         { .uri = "/api/ble/config", .method = HTTP_POST, .handler = ble_config },
         { .uri = "/api/ble/stay-duration", .method = HTTP_POST, .handler = stay_duration },

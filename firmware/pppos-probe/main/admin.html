@@ -150,6 +150,8 @@
     .ble-event{margin-top:10px;padding:9px 11px;border-radius:10px;background:rgba(255,255,255,.78);border:1px solid #d8e7e0;font-size:13px;color:var(--ink);white-space:pre-line}
     .pair-banner{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--pale);color:#114e3d;font-size:13px;line-height:1.5}
     .ble-list{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+    .car-role{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:9px;font-size:13px;font-weight:600;cursor:pointer}
+    .role-hint{margin-top:2px}
     .ble-row{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--subtle);border:1px solid var(--line);border-radius:11px;padding:10px 12px}
     .ble-info{min-width:0;flex:1}
     .ble-title{font-size:14px;font-weight:650;overflow-wrap:anywhere}
@@ -1200,7 +1202,7 @@
       bleScanning = Boolean(ble.scanning);
       blePairing = Boolean(ble.pairing);
       bleKeyName = ble.keyName || '';
-      const prevBound = boundDevices.map(d => d.mac).join();
+      const prevBound = boundDevices.map(d => d.mac + (d.car ? '|car' : '')).join();
       boundDevices = ble.devices || [];
       bleFull = boundDevices.length >= (ble.maxDevices || 4);
       bleBoundAddress = ble.address || '';
@@ -1256,9 +1258,27 @@
         mac.className = 'label';
         mac.textContent = d.mac;
         const signal = document.createElement('div');
-        const position = d.state === 'NEAR' ? '车旁' : d.state === 'FAR' ? '远离' : '确认中';
-        signal.textContent = Number.isFinite(d.rssi) ? position + ' · ' + d.rssi + ' dBm' : '未在附近';
+        const position = d.car ? (d.visible ? '在场' : '不在场') :
+          d.state === 'NEAR' ? '车旁' : d.state === 'FAR' ? '远离' : '确认中';
+        signal.textContent = Number.isFinite(d.rssi) ? position + ' · ' + d.rssi + ' dBm' : (d.car ? '不在场' : '未在附近');
         info.append(mac, signal);
+        const carRow = document.createElement('label');
+        carRow.className = 'car-role';
+        const carText = document.createElement('span');
+        carText.textContent = '设为车机蓝牙';
+        const carBox = document.createElement('input');
+        carBox.type = 'checkbox';
+        carBox.checked = Boolean(d.car);
+        carBox.disabled = mutationInProgress;
+        carBox.addEventListener('change', () => send('/api/ble/role', JSON.stringify({ mac: d.mac, car: carBox.checked }),
+          carBox.checked ? '已设为车机蓝牙：它不会触发解锁，它在车里时也不会自动锁车。' : '已恢复为手机。', 'ble-result'));
+        carRow.append(carText, carBox);
+        const carHint = document.createElement('div');
+        carHint.className = 'label role-hint';
+        carHint.textContent = d.car ?
+          '车机只作在场标记：进场不解锁、不触发微动；它还在车里时不自动锁车，它彻底走了才按信号超时兜底上锁。' :
+          '勾选后这台设备只当“人在车里”的标记，占一个绑定名额。';
+        info.append(carRow, carHint);
         const remove = document.createElement('button');
         remove.type = 'button';
         remove.className = 'secondary sm';
@@ -1366,7 +1386,7 @@
         byId('auto-near-samples').value = String(ble.nearSamples ?? 1);
       }
 
-      if (prevBound !== boundDevices.map(d => d.mac).join()) renderBleDevices();
+      if (prevBound !== boundDevices.map(d => d.mac + (d.car ? '|car' : '')).join()) renderBleDevices();
       if (bleScanning || wasScanning || ble.scanState !== lastScanState || count !== lastScanCount) {
         lastScanState = ble.scanState || '';
         lastScanCount = count;
