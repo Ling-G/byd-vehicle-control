@@ -7,7 +7,6 @@ typedef enum {
     VEHICLE_OP_LEGACY,
     VEHICLE_OP_WIFI,
     VEHICLE_OP_PAIRING,
-    VEHICLE_OP_MICRO,
 } vehicle_operation_t;
 
 // Returns IDLE on success, or the current owner. The owner may hand off to another task.

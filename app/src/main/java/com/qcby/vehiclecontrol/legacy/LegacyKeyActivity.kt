@@ -923,7 +923,7 @@ class LegacyKeyActivity : Activity() {
         }
         val hotspot = Esp32LegacyClient.Target.HOTSPOT_IP
         instruction("1  给开发板供电，连接管理页",
-            "停车熄火，随身带好实体钥匙。手机连接名称以 QCBY- 开头的热点，打开 $hotspot。找不到热点时，长按 BOOT 3 秒开启 Wi-Fi。")
+            "停车熄火，随身带好实体钥匙。手机连接名称以 QCBY- 开头的热点，打开 $hotspot。默认长按 BOOT 3 秒切换 Wi-Fi。若改过按键或不确定功能，请用 USB 配网的「重新扫描」开启 Wi-Fi。")
         instruction("2  先手动测试解锁和锁车",
             "在「总览」点「解锁车门」，拉门确认。关好车门再点「锁车」，现场确认门已锁好。")
         instruction("3  再测试靠近和远离",

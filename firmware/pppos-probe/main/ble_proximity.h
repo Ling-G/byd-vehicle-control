@@ -26,26 +26,42 @@ typedef struct {
     uint32_t config_session;
     uint32_t presence_session;
     uint32_t approach_generation;
+    uint32_t boot_visit; // Same phone's visit, even when another phone never leaves.
     bool signal_loss;
     bool lock;
+    bool boot; // Physical trigger, same execution policy. Never a loss/away event.
     bool dk_auto_preconnect; // Snapshot for the DK unlock executor. No effect on locking.
     bool auto_unlock_ac; // Opt-in, only for the current approach.
     uint8_t device;
     uint8_t retries; // Only definite pre-transmission failures can consume this budget.
+    int trigger_rssi; // Original threshold crossing, including through a queued retry. Diagnostics only.
     int64_t deadline_us;
     uint8_t power_cmd; // Zero skips the pre-lock step.
     uint8_t window_cmd; // Zero skips the post-lock step.
+    uint16_t lock_step_ms;
+    int64_t lock_retry_after_ms; // Only set on the local copy for a verified 0x41 retry.
 } ble_auto_request_t;
 
+// Web commands have a zero-initialized request. A missing phone session on
+// a button request must fail the guard, never turn it into a web command.
+static inline bool ble_request_has_guard(const ble_auto_request_t *request)
+{
+    return request && (request->presence_session || request->boot || request->signal_loss);
+}
+
 typedef struct {
-    int rssi, near;
+    int rssi, near, far;
     int64_t age_ms; // -1 when there is no current phone sample.
     bool connected_sample;
+    bool other_phone;
 } ble_unlock_sample_t;
 
 #define BLE_DEFAULT_NEAR (-85)
 #define BLE_DEFAULT_FAR (-90)
 #define BLE_DEFAULT_COOLDOWN_SEC 30
+#define BLE_LOCK_STEP_DEFAULT_MS 1000
+#define BLE_LOCK_STEP_MAX_MS 3000
+#define BLE_LOCK_STEP_UNIT_MS 100
 #define BLE_DEFAULT_SIGNAL_TIMEOUT_SEC 45
 #define BLE_SIGNAL_TIMEOUT_MIN_SEC 8
 #define BLE_SIGNAL_TIMEOUT_MAX_SEC 300
@@ -61,6 +77,8 @@ typedef struct {
 #define BLE_RETRY_SAMPLE_FRESH_MS INT64_C(1000)
 #define BLE_AC_SAMPLE_FRESH_MS INT64_C(1000)
 #define BLE_AC_SAMPLE_WAIT_MS 1000
+#define BLE_BOOT_CONNECTED_MS INT64_C(1500)
+#define BLE_BOOT_ADVERT_MS INT64_C(4000) // Paired phones can advertise less frequently than the RSSI poll.
 #define BLE_SCAN_SIGNAL_TIMEOUT_MS INT64_C(12000)
 #define BLE_SCAN_RESTART_AFTER_MS INT64_C(1000)
 
@@ -80,11 +98,11 @@ typedef struct {
     bool dry_run;
     bool dk_auto_preconnect;
     bool auto_unlock_ac;
-    bool micro_enabled; // Opt-in, exclusive with proximity unlock.
     bool auto_lock_power_off;
     bool auto_lock_close_windows;
     uint8_t power_off_cmd;
     uint8_t close_window_cmd;
+    uint16_t lock_step_ms;
     int near;
     int far;
     int cooldown_seconds;
@@ -117,7 +135,10 @@ typedef struct {
     // consecutive packets and the first packet time for the active zone.
     ble_proximity_logic_t logic;
     bool visible;
+    bool awaiting_phone_sample; // Role changed. Preserve the zone but never reuse head-unit measurements.
     bool connected_sample;
+    bool irk_sample; // Only an advertisement resolved by the controller or host.
+    uint32_t near_visit;
     int rssi;
     int64_t last_seen_ms, timeout_base_ms;
 } ble_presence_t;

@@ -37,8 +37,7 @@ void byd_ble_dk_log(const char *stage, int64_t elapsed_ms, int rc, uint8_t opcod
 typedef int (*byd_dk_exchange_fn)(const uint8_t *frame, size_t len, uint8_t expect,
                                  uint8_t reply[16], unsigned timeout_ms, int64_t deadline);
 byd_ble_result_t byd_ble_dk_authenticate(const byd_dk_key_t *key, byd_dk_session_t *session,
-                                        byd_dk_exchange_fn exchange, int64_t deadline, byd_dk_result_t *out,
-                                        bool fast_resume);
+                                        byd_dk_exchange_fn exchange, int64_t deadline, byd_dk_result_t *out);
 byd_ble_result_t byd_ble_auto_lock(byd_key_family_t family, const ble_auto_request_t *automatic,
                                     const char **reason, uint8_t *status);
 bool byd_ble_dk_test_auth(byd_dk_result_t *result);

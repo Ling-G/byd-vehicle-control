@@ -47,12 +47,14 @@
 #define BLE_FLAG_DK_AUTO_PRECONNECT (1u << 5)
 // Previously unused, so upgrading a v5 record never opts in to starting AC.
 #define BLE_FLAG_UNLOCK_AC (1u << 6)
-#define BLE_FLAG_MICRO (1u << 7)
+// Keep the v5 layout. Bits 7 and 13 are reserved and ignored on read.
 #define BLE_STAY_NVS_KEY "stay_minutes"
+#define LED_BRIGHTNESS_KEY "led_brightness"
+#define BLE_APPEARANCE_KEY "appearance"
+#define BLE_APPEARANCE_GENERIC_HID 0x03C0
 #define BLE_VALID_EPOCH_SEC INT64_C(1700000000)
 
 #define BLE_UUID_HID_SVC 0x1812
-#define BLE_APPEARANCE_GENERIC_HID 0x03C0
 #define BLE_KEY_NAME_PREFIX "QCBY-Key-"
 
 // Flags, complete 16-bit UUID, appearance, and complete local name.
@@ -134,6 +136,25 @@ typedef struct {
     int64_t seen_ms;
 } nearby_entry_t;
 
+// Car slots only mark "someone is in the car". The record lives in its own NVS
+// key so devices_v1 keeps its original layout and older firmware still reads it.
+#define BLE_CAR_NVS_KEY "carmacs"
+#define BLE_CAR_MAGIC UINT32_C(0x314D5243)
+typedef struct {
+    uint32_t magic;
+    uint16_t version;
+    uint16_t count;
+    char macs[BLE_MAX_BOUND_DEVICES][BLE_ADDR_STR_LEN + 1];
+} ble_car_record_t;
+
+// Leave room for the phone and the vehicle central link even with multiple head units.
+#define BLE_CAR_LINKS 2
+typedef struct {
+    bool active;
+    uint16_t handle;
+    char mac[BLE_ADDR_STR_LEN + 1];
+} ble_car_link_t;
+
 static const char *const TAG = "ble_monitor";
 static const char apple_discovery_name[] = "Apple 设备（请用配对模式）";
 
@@ -178,10 +199,19 @@ static struct {
     ble_automation_config_t config;
     ble_devices_t devices;
     bool devices_invalid;
+    ble_car_record_t cars;
+    ble_car_link_t car_links[BLE_CAR_LINKS];
+    bool joining_car;
+    uint16_t join_handle;
+    int64_t join_started_ms;
     ble_presence_t phones[BLE_MAX_BOUND_DEVICES];
     int connected_slot, last_slot, departure_slot;
     bool far_waiting, unlock_waiting, lock_armed;
     uint16_t stay_minutes;
+    uint16_t appearance, gap_appearance, adv_appearance;
+#if CONFIG_IDF_TARGET_ESP32S3
+    uint8_t tx_brightness, rgb_brightness;
+#endif
     int64_t stay_until_ms; // Only the duration persists. The current deadline is RAM only.
     uint32_t preconnect_session;
     bool config_saved;
@@ -341,8 +371,11 @@ static bool save_config_nvs_locked(void)
                 (state.config.has_irk ? 8u : 0u) |
                 (state.config.power_off_cmd == BYD_CMD_POWER_OFF_ALT ? BLE_FLAG_POWER_09 : 0u) |
                 (state.config.dk_auto_preconnect ? BLE_FLAG_DK_AUTO_PRECONNECT : 0u) |
-                (state.config.auto_unlock && state.config.auto_unlock_ac ? BLE_FLAG_UNLOCK_AC : 0u) |
-                (state.config.micro_enabled ? BLE_FLAG_MICRO : 0u);
+                (state.config.auto_unlock && state.config.auto_unlock_ac ? BLE_FLAG_UNLOCK_AC : 0u);
+    // v5 bits 8..12: 0 = original record (default), 1..31 = 0..3000 ms.
+    // Keep the binding layout and commit the entire automation policy atomically.
+    if (state.config.lock_step_ms != BLE_LOCK_STEP_DEFAULT_MS)
+        rec.flags |= (uint16_t)((state.config.lock_step_ms / BLE_LOCK_STEP_UNIT_MS + 1) << 8);
     rec.near = (int16_t)state.config.near;
     rec.far = (int16_t)state.config.far;
     rec.cooldown_seconds = (uint16_t)state.config.cooldown_seconds;
@@ -425,10 +458,10 @@ static void load_legacy_config(void)
         state.config.cooldown_seconds = BLE_DEFAULT_COOLDOWN_SEC;
         state.config.signal_timeout_seconds = BLE_DEFAULT_SIGNAL_TIMEOUT_SEC;
         state.config.near_samples = BLE_DEFAULT_NEAR_SAMPLES;
-    } else {
-        state.config.micro_enabled = is_v5 && !auto_unlock && (flags & BLE_FLAG_MICRO);
     }
     if (is_v5 && (flags & BLE_FLAG_POWER_09)) state.config.power_off_cmd = BYD_CMD_POWER_OFF_ALT;
+    unsigned step = (flags >> 8) & 31u;
+    if (is_v5 && step) state.config.lock_step_ms = (step - 1) * BLE_LOCK_STEP_UNIT_MS;
     state.config.dk_auto_preconnect = is_v5 && (flags & BLE_FLAG_DK_AUTO_PRECONNECT);
     state.config.auto_unlock_ac = state.config.auto_unlock && is_v5 && (flags & BLE_FLAG_UNLOCK_AC);
     if (is_v5 && (raw.v4.close_window_cmd == 0x0c || raw.v4.close_window_cmd == 0x0b)) {
@@ -445,6 +478,97 @@ static void load_legacy_config(void)
 
 static bool any_irk_locked(void);
 
+static int car_index_locked(const char *mac)
+{
+    for (unsigned i = 0; i < state.cars.count; ++i)
+        if (!strcmp(state.cars.macs[i], mac)) return (int)i;
+    return -1;
+}
+
+static bool slot_is_car(int slot)
+{
+    return slot >= 0 && slot < state.devices.count &&
+           car_index_locked(state.devices.slots[slot].mac) >= 0;
+}
+
+static bool has_phone_locked(bool require_irk)
+{
+    for (unsigned i = 0; i < state.devices.count; ++i)
+        if (!slot_is_car(i) && (!require_irk || state.devices.slots[i].has_irk)) return true;
+    return false;
+}
+
+static bool any_phone_near_locked(void)
+{
+    for (unsigned i = 0; i < state.devices.count; ++i)
+        if (!slot_is_car(i) && !state.phones[i].awaiting_phone_sample &&
+            state.phones[i].logic.stable == BLE_CROSSING_NEAR) return true;
+    return false;
+}
+
+static bool car_present_locked(void)
+{
+    for (unsigned i = 0; i < state.devices.count; ++i)
+        if (slot_is_car(i) && state.phones[i].visible) return true;
+    return false;
+}
+
+static int car_link_slot_locked(const ble_car_link_t *link)
+{
+    if (!link->active) return -1;
+    int slot = ble_device_find(&state.devices, link->mac, NULL);
+    return slot_is_car(slot) ? slot : -1;
+}
+
+static bool car_connected_locked(int slot)
+{
+    for (unsigned i = 0; i < BLE_CAR_LINKS; ++i)
+        if (slot >= 0 && car_link_slot_locked(&state.car_links[i]) == slot) return true;
+    return false;
+}
+
+static bool can_accept_car_locked(void)
+{
+    if (state.joining_car || !state.cars.count) return false;
+    unsigned active = 0;
+    for (unsigned i = 0; i < BLE_CAR_LINKS; ++i) active += state.car_links[i].active;
+    if (active >= BLE_CAR_LINKS) return false;
+    for (unsigned i = 0; i < state.devices.count; ++i)
+        if (slot_is_car(i) && state.devices.slots[i].has_irk && !car_connected_locked(i)) return true;
+    return false;
+}
+
+static bool save_car_record_locked(const ble_car_record_t *record)
+{
+    return have_nvs && nvs_set_blob(ble_nvs, BLE_CAR_NVS_KEY, record, sizeof(*record)) == ESP_OK &&
+           nvs_commit(ble_nvs) == ESP_OK;
+}
+
+static void remove_car_mark(ble_car_record_t *record, unsigned i)
+{
+    --record->count;
+    if (i < record->count)
+        memmove(record->macs[i], record->macs[i + 1], (record->count - i) * sizeof(record->macs[0]));
+    memset(record->macs[record->count], 0, sizeof(record->macs[0]));
+}
+
+static bool load_car_record(void)
+{
+    ble_car_record_t rec;
+    size_t size = sizeof(rec);
+    esp_err_t err = nvs_get_blob(ble_nvs, BLE_CAR_NVS_KEY, &rec, &size);
+    if (err == ESP_ERR_NVS_NOT_FOUND) return true;
+    if (err != ESP_OK || size != sizeof(rec) || rec.magic != BLE_CAR_MAGIC ||
+        rec.version != 1 || rec.count > BLE_MAX_BOUND_DEVICES) return false;
+    for (unsigned i = 0; i < rec.count; ++i) {
+        char *mac = rec.macs[i];
+        if (mac[BLE_ADDR_STR_LEN] || !ble_normalize_address(mac, mac) || !mac[0]) return false;
+        if (ble_device_find(&state.devices, mac, NULL) >= 0 && car_index_locked(mac) < 0)
+            memcpy(state.cars.macs[state.cars.count++], mac, sizeof(rec.macs[i]));
+    }
+    return true;
+}
+
 static void mirror_first_locked(void)
 {
     const ble_binding_t *d = &state.devices.slots[0];
@@ -452,7 +576,7 @@ static void mirror_first_locked(void)
     memcpy(state.config.name, d->name, sizeof(d->name));
     memcpy(state.config.irk, d->irk, sizeof(d->irk));
     state.config.has_irk = d->has_irk;
-    if (!any_irk_locked()) state.config.micro_enabled = false;
+    if (!has_phone_locked(false)) state.config.auto_unlock = state.config.auto_unlock_ac = false;
     if (!state.devices.count) state.config.auto_unlock = state.config.auto_lock = state.config.auto_unlock_ac = false;
 }
 
@@ -467,14 +591,45 @@ static bool persist_list_locked(const ble_devices_t *next)
     return true;
 }
 
+// Bluetooth Assigned Numbers, Appearance characteristic (0x2A01).
+// This hint never changes the HID reports, pairing policy or device address.
+static bool supported_appearance(int value)
+{
+    switch (value) {
+    case BLE_APPEARANCE_GENERIC_HID:
+    case 0x03C1: // Keyboard
+    case 0x03C2: // Mouse
+    case 0x0180: // Remote control
+    case 0x0240: // Keyring
+    case 0x03C4: // Gamepad
+        return true;
+    default:
+        return false;
+    }
+}
+
 static void load_config_nvs(void)
 {
+    uint16_t appearance;
+    state.appearance = have_nvs && nvs_get_u16(ble_nvs, BLE_APPEARANCE_KEY, &appearance) == ESP_OK &&
+                       supported_appearance(appearance) ? appearance : BLE_APPEARANCE_GENERIC_HID;
+#if CONFIG_IDF_TARGET_ESP32S3
+    // Store both channels in one entry. Zero on either channel means disabled.
+    uint16_t levels;
+    if (!have_nvs || nvs_get_u16(ble_nvs, LED_BRIGHTNESS_KEY, &levels) != ESP_OK ||
+        (levels >> 8) > 100 || (levels & 0xff) > 100) {
+        levels = (10u << 8) | 25u;
+    }
+    state.tx_brightness = levels >> 8;
+    state.rgb_brightness = levels & 0xff;
+#endif
     uint16_t minutes;
     state.stay_minutes = have_nvs && nvs_get_u16(ble_nvs, BLE_STAY_NVS_KEY, &minutes) == ESP_OK &&
                          minutes >= 1 && minutes <= BLE_STAY_MAX_MINUTES ? minutes : BLE_STAY_DEFAULT_MINUTES;
     load_legacy_config();
     state.devices = (ble_devices_t){.magic = DEVICES_MAGIC, .version = 1};
     state.devices_invalid = false;
+    state.cars = (ble_car_record_t){.magic = BLE_CAR_MAGIC, .version = 1};
     if (!have_nvs) return;
     ble_devices_t list = {0};
     size_t size = sizeof(list);
@@ -500,6 +655,14 @@ static void load_config_nvs(void)
     if (valid) {
         memset(&list.slots[list.count], 0, (BLE_MAX_BOUND_DEVICES - list.count) * sizeof(list.slots[0]));
         state.devices = list;
+        // Never reinterpret an unreadable role list as a set of authorized phones.
+        if (!load_car_record()) {
+            state.devices_invalid = true;
+            state.config_saved = false;
+            state.devices.count = 0;
+            memset(state.devices.slots, 0, sizeof(state.devices.slots));
+            event_log_add("ble", 'E', "车机标记读取失败，已暂停自动控车，请检查绑定");
+        }
     } else {
         state.devices_invalid = true;
         state.config_saved = false;
@@ -522,7 +685,8 @@ static esp_err_t add_device_locked(const char *mac, const char *name, const uint
     // Retire that phone's old bond only after the replacement is durable.
     char previous[BLE_ADDR_STR_LEN + 1] = {0};
     if (i < state.devices.count && strcmp(state.devices.slots[i].mac, mac)) {
-        if (state.remove_count == BLE_MAX_BOUND_DEVICES) return ESP_FAIL;
+        // A changed identity must not silently get the default phone role.
+        if (slot_is_car(i) || state.remove_count == BLE_MAX_BOUND_DEVICES) return ESP_FAIL;
         memcpy(previous, state.devices.slots[i].mac, sizeof(previous));
     }
     if (!persist_list_locked(&list)) return ESP_FAIL;
@@ -586,8 +750,7 @@ static void cancel_retry_locked(const char *reason)
     state.last_event.reason = reason;
 }
 
-// Keep physical presence and the existing cooldown. Never turn a settings
-// change or the end of a diagnostic into a new arrival.
+// Preserve presence and cooldown. A settings change is not a new arrival.
 static void discard_triggers_locked(const char *reason)
 {
     if (++state.config_session == 0) ++state.config_session;
@@ -604,25 +767,56 @@ void ble_monitor_on_key_change(void)
     xSemaphoreGive(ble_mutex);
 }
 
-void ble_monitor_finish_micro(void)
+// Keep stable presence, discard pending actions across a stay boundary.
+static void reset_automation_locked(const char *reason)
 {
-    xSemaphoreTake(ble_mutex, portMAX_DELAY);
-    // A departure during verification still belongs to the independent
-    // walk-away policy. Do not consume its one-shot loss/away lock here.
-    if (!state.config.micro_enabled) discard_triggers_locked("config_changed");
-    vehicle_operation_release(VEHICLE_OP_MICRO);
-    xSemaphoreGive(ble_mutex);
+    discard_triggers_locked(reason);
+    state.lock_armed = false;
+    for (unsigned i = 0; i < state.devices.count; ++i)
+        ble_proximity_reset_candidate(&state.phones[i].logic);
 }
 
 static void set_stay_locked(int64_t until_ms)
 {
     state.stay_until_ms = until_ms;
-    // The generation change invalidates even an automatic command already in the
-    // executor. Keep stable presence so standing beside the car is not an arrival.
-    discard_triggers_locked("stay_mode");
-    state.lock_armed = false;
-    for (unsigned i = 0; i < state.devices.count; ++i)
-        ble_proximity_reset_candidate(&state.phones[i].logic);
+    reset_automation_locked("stay_mode");
+}
+
+#if CONFIG_IDF_TARGET_ESP32S3
+esp_err_t ble_monitor_set_brightness(int tx, int rgb)
+{
+    if (tx < 0 || tx > 100 || rgb < 0 || rgb > 100) return ESP_ERR_INVALID_ARG;
+    if (!ble_mutex || !have_nvs) return ESP_ERR_INVALID_STATE;
+    xSemaphoreTake(ble_mutex, portMAX_DELAY);
+    esp_err_t err = ESP_OK;
+    if (state.tx_brightness != tx || state.rgb_brightness != rgb) {
+        err = nvs_set_u16(ble_nvs, LED_BRIGHTNESS_KEY, (uint16_t)((tx << 8) | rgb));
+        if (err == ESP_OK) err = nvs_commit(ble_nvs);
+        if (err == ESP_OK) {
+            state.tx_brightness = tx;
+            state.rgb_brightness = rgb;
+        }
+    }
+    xSemaphoreGive(ble_mutex);
+    return err;
+}
+#endif
+
+esp_err_t ble_monitor_set_appearance(int appearance)
+{
+    if (!supported_appearance(appearance)) return ESP_ERR_INVALID_ARG;
+    if (!ble_mutex || !have_nvs) return ESP_ERR_INVALID_STATE;
+    xSemaphoreTake(ble_mutex, portMAX_DELAY);
+    bool changed = state.appearance != appearance;
+    esp_err_t err = ESP_OK;
+    if (changed) {
+        err = nvs_set_u16(ble_nvs, BLE_APPEARANCE_KEY, (uint16_t)appearance);
+        if (err == ESP_OK) err = nvs_commit(ble_nvs);
+        if (err == ESP_OK) state.appearance = (uint16_t)appearance;
+    }
+    xSemaphoreGive(ble_mutex);
+    if (changed && err == ESP_OK) notify_worker();
+    return err;
 }
 
 esp_err_t ble_monitor_set_stay_minutes(int minutes)
@@ -641,7 +835,7 @@ esp_err_t ble_monitor_set_stay_minutes(int minutes)
     return err;
 }
 
-void ble_monitor_toggle_stay(void)
+void ble_monitor_toggle_stay(const char *gesture)
 {
     if (!ble_mutex) return;
     xSemaphoreTake(ble_mutex, portMAX_DELAY);
@@ -649,34 +843,44 @@ void ble_monitor_toggle_stay(void)
     int minutes = state.stay_minutes;
     set_stay_locked(entering ? now_mono_ms() + minutes * INT64_C(60000) : 0);
     xSemaphoreGive(ble_mutex);
-    if (entering) event_log_add("auto", 'I', "BOOT 短按，临时驻留 %d 分钟，暂停自动控车", minutes);
-    else event_log_add("auto", 'I', "BOOT 短按，已退出临时驻留，等待新的感应事件");
+    if (entering) event_log_add("auto", 'I', "%s，临时驻留 %d 分钟，暂停自动控车", gesture, minutes);
+    else event_log_add("auto", 'I', "%s，已退出临时驻留，等待新的感应事件", gesture);
     notify_worker();
 }
 
-static void prepare_trigger_locked(ble_crossing_t crossing, int rssi, bool signal_loss)
+// Both a physical button and a proximity crossing take one immutable snapshot
+// of the execution policy. Only a crossing changes the measured near/far state.
+static ble_auto_request_t door_request_locked(bool lock, int slot, int rssi, bool signal_loss)
 {
-    state.watch_unlock_signal = false;
-    state.pending_trigger = crossing;
-    state.pending_trigger_rssi = rssi;
-    bool lock = crossing == BLE_CROSSING_FAR;
     bool power = lock && state.config.auto_lock_power_off;
     bool windows = lock && state.config.auto_lock_close_windows;
-    state.pending_trigger_request = (ble_auto_request_t){
+    return (ble_auto_request_t){
         .config_session = state.config_session,
         .presence_session = state.presence_session,
         .signal_loss = signal_loss,
         .lock = lock,
-        .device = lock ? state.departure_slot : state.last_slot,
+        .device = slot,
+        .trigger_rssi = rssi,
         .dk_auto_preconnect = state.config.dk_auto_preconnect,
         .auto_unlock_ac = !lock && !signal_loss && state.config.auto_unlock && state.config.auto_unlock_ac,
         .approach_generation = state.approach_generation,
         .power_cmd = power ? state.config.power_off_cmd : 0,
         .window_cmd = windows ? state.config.close_window_cmd : 0,
+        .lock_step_ms = state.config.lock_step_ms,
         // Budget each extra connection separately. Session/config guards still run before TX.
         .deadline_us = esp_timer_get_time() + BLE_AUTO_COMMAND_US +
                        (power + windows) * INT64_C(16000000),
     };
+}
+
+static void prepare_trigger_locked(ble_crossing_t crossing, int rssi, bool signal_loss)
+{
+    bool lock = crossing == BLE_CROSSING_FAR;
+    state.watch_unlock_signal = false;
+    state.pending_trigger = crossing;
+    state.pending_trigger_rssi = rssi;
+    state.pending_trigger_request = door_request_locked(lock, lock ? state.departure_slot : state.last_slot,
+                                                       rssi, signal_loss);
 }
 
 static bool any_near_locked(void)
@@ -688,6 +892,11 @@ static bool any_near_locked(void)
 // The physical state changes immediately, even during command cooldown.
 static void departed_locked(int slot, bool lost)
 {
+    if (!any_phone_near_locked()) {
+        state.unlock_waiting = false;
+        if (!slot_is_car(slot) && car_present_locked() && state.lock_armed)
+            event_log_add("auto", 'I', "车机仍在场，暂不自动锁车");
+    }
     if (any_near_locked()) return;
     state.logic.previous = BLE_CROSSING_NEAR;
     state.logic.stable = lost ? BLE_CROSSING_NONE : BLE_CROSSING_FAR;
@@ -698,23 +907,175 @@ static void departed_locked(int slot, bool lost)
     state.far_waiting = !lost && state.config.auto_lock && state.lock_armed;
 }
 
+// A head unit is a lock inhibitor, never a sample for the phone, AC or preconnect.
+static void observe_car_locked(int slot, int rssi, bool linked, int64_t now)
+{
+    ble_presence_t *p = &state.phones[slot];
+    if (!p->visible) {
+        // A car-only loss lock is still an automatic request, never manual (session 0).
+        if (!state.presence_session) state.presence_session = 1;
+        ble_proximity_init(&p->logic, state.config.near, state.config.far, 0, false, false,
+                           state.config.near_samples);
+        if (!linked) event_log_add("auto", 'I', "检测到车机广播，暂不自动锁车");
+    }
+    if (!p->visible || rssi != 127) p->rssi = rssi;
+    p->visible = true;
+    p->awaiting_phone_sample = false;
+    p->connected_sample = linked;
+    p->irk_sample = false;
+    p->last_seen_ms = now;
+    p->timeout_base_ms = scan_suspended_locked() ? state.radio_paused_ms : now;
+    p->logic.stable = BLE_CROSSING_NEAR;
+    ble_proximity_reset_candidate(&p->logic);
+    state.loss_lock_waiting = state.far_waiting = false;
+    if (!state.stay_until_ms && state.config.auto_lock) state.lock_armed = true;
+}
+
+static bool attach_car_locked(int slot, uint16_t handle)
+{
+    if (!slot_is_car(slot) || car_connected_locked(slot)) return false;
+    for (unsigned i = 0; i < BLE_CAR_LINKS; ++i) {
+        ble_car_link_t *link = &state.car_links[i];
+        if (link->active) continue;
+        link->active = true;
+        link->handle = handle;
+        memcpy(link->mac, state.devices.slots[slot].mac, sizeof(link->mac));
+        observe_car_locked(slot, 127, true, now_mono_ms());
+        return true;
+    }
+    return false;
+}
+
+static bool detach_car_locked(uint16_t handle)
+{
+    for (unsigned i = 0; i < BLE_CAR_LINKS; ++i) {
+        ble_car_link_t *link = &state.car_links[i];
+        if (!link->active || link->handle != handle) continue;
+        int slot = car_link_slot_locked(link);
+        link->active = false;
+        if (slot >= 0) {
+            ble_presence_t *p = &state.phones[slot];
+            p->connected_sample = false;
+            // Count a full timeout from disconnect, even if the last RSSI poll failed.
+            p->timeout_base_ms = scan_suspended_locked() ? state.radio_paused_ms : now_mono_ms();
+        }
+        return true;
+    }
+    return false;
+}
+
+static void select_latest_phone_locked(void)
+{
+    int latest = -1;
+    for (int i = 0; i < state.devices.count; ++i) {
+        if (slot_is_car(i) || !state.phones[i].visible || state.phones[i].awaiting_phone_sample) continue;
+        if (latest < 0 || state.phones[i].last_seen_ms > state.phones[latest].last_seen_ms) latest = i;
+    }
+    state.signal_source = "";
+    state.resolved_rpa[0] = 0;
+    state.rssi_log_have = false;
+    if (latest < 0) {
+        if (state.has_rssi) byd_legacy_phone_lost();
+        state.has_rssi = false;
+        ble_scan_recovery_reset(&state.recovery);
+        return;
+    }
+    state.last_slot = latest;
+    state.has_rssi = true;
+    state.bound_rssi = state.phones[latest].rssi;
+    state.bound_seen_ms = state.phones[latest].timeout_base_ms;
+    state.bound_sample_ms = state.phones[latest].last_seen_ms;
+    state.recovery.seen_at_ms = state.bound_seen_ms;
+}
+
+esp_err_t ble_monitor_set_car_role(const char *mac, bool car, const char **error_message)
+{
+    char normalized[BLE_ADDR_STR_LEN + 1];
+    if (!mac || !ble_normalize_address(mac, normalized) || !normalized[0]) {
+        if (error_message) *error_message = "蓝牙地址无效";
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (!ble_mutex) return ESP_ERR_INVALID_STATE;
+    xSemaphoreTake(ble_mutex, portMAX_DELAY);
+    int slot = ble_device_find(&state.devices, normalized, NULL);
+    if (slot < 0) {
+        xSemaphoreGive(ble_mutex);
+        if (error_message) *error_message = "请先绑定设备";
+        return ESP_ERR_INVALID_ARG;
+    }
+    int idx = car_index_locked(normalized);
+    if (car == (idx >= 0)) {
+        xSemaphoreGive(ble_mutex);
+        return ESP_OK;
+    }
+    ble_car_record_t next = state.cars;
+    next.magic = BLE_CAR_MAGIC;
+    next.version = 1;
+    if (car) {
+        if (next.count >= BLE_MAX_BOUND_DEVICES) {
+            xSemaphoreGive(ble_mutex);
+            return ESP_ERR_NO_MEM;
+        }
+        memcpy(next.macs[next.count++], normalized, sizeof(normalized));
+    } else {
+        remove_car_mark(&next, idx);
+    }
+    if (!save_car_record_locked(&next)) {
+        xSemaphoreGive(ble_mutex);
+        if (error_message) *error_message = "车机标记保存失败，已保留原设置";
+        return ESP_FAIL;
+    }
+    state.cars = next;
+    discard_triggers_locked("config_changed");
+    mirror_first_locked();
+    state.logic.auto_unlock = state.config.auto_unlock;
+    ble_presence_t *p = &state.phones[slot];
+    if (car && state.connected && state.conn_authenticated && state.connected_slot == slot) {
+        if (attach_car_locked(slot, state.phone_conn_handle)) {
+            state.connected = state.conn_authenticated = false;
+            state.phone_conn_handle = BLE_HS_CONN_HANDLE_NONE;
+        } else {
+            state.disconnect_requested = true;
+            state.conn_authenticated = false;
+        }
+    }
+    // Preserve the current zone when reverting. A settings edit is not an arrival.
+    if (car && p->visible) observe_car_locked(slot, p->rssi, car_connected_locked(slot), now_mono_ms());
+    if (!car) {
+        p->connected_sample = false;
+        p->awaiting_phone_sample = p->visible;
+    }
+    select_latest_phone_locked();
+    state.logic.stable = any_phone_near_locked() ? BLE_CROSSING_NEAR : BLE_CROSSING_NONE;
+    xSemaphoreGive(ble_mutex);
+    event_log_add("ble", 'I', "绑定设备 %d 已设为%s", slot + 1, car ? "车机（只阻止自动锁车）" : "手机");
+    notify_worker();
+    return ESP_OK;
+}
+
 static bool expire_signal_locked(int64_t now_ms)
 {
-    if (!state.has_rssi || scan_suspended_locked() || loss_guard_locked(now_ms)) return false;
+    if (scan_suspended_locked() || loss_guard_locked(now_ms)) return false;
     bool visible = false;
     for (int i = 0; i < state.devices.count; ++i) {
         ble_presence_t *p = &state.phones[i];
-        if (!p->visible) continue;
+        if (!p->visible || car_connected_locked(i)) continue;
+        bool car = slot_is_car(i);
         if (now_ms - p->timeout_base_ms < signal_timeout_ms_locked()) {
-            visible = true;
+            if (!car && !p->awaiting_phone_sample) visible = true;
             continue;
         }
         bool near = p->logic.stable == BLE_CROSSING_NEAR;
         p->visible = false;
         ble_proximity_signal_lost(&p->logic);
+        if (p->awaiting_phone_sample) {
+            p->awaiting_phone_sample = false;
+            continue;
+        }
+        if (car) event_log_add("auto", 'I', "车机信号已超时，按其他设备在场情况判断锁车");
         if (near || (state.far_waiting && i == state.departure_slot)) departed_locked(i, true);
     }
-    if (visible) return false;
+    if (visible || !state.has_rssi) return false;
     state.has_rssi = false;
     state.logic.stable = BLE_CROSSING_NONE;
     state.signal_source = "";
@@ -730,8 +1091,7 @@ static void check_loss_lock_locked(int64_t now_ms)
     if (state.stay_until_ms || (!state.loss_lock_waiting && !state.far_waiting) || any_near_locked() ||
             state.auto_pending || state.retry_at_ms || state.pending_trigger != BLE_CROSSING_NONE ||
             scan_suspended_locked() || loss_guard_locked(now_ms) ||
-            ble_proximity_cooldown_seconds(&state.logic, now_ms) ||
-            vehicle_operation_current() == VEHICLE_OP_MICRO) return;
+            ble_proximity_cooldown_seconds(&state.logic, now_ms)) return;
     const ble_presence_t *p = &state.phones[state.departure_slot];
     if (state.far_waiting && p->rssi > state.config.far) return;
     prepare_trigger_locked(BLE_CROSSING_FAR, p->rssi, state.loss_lock_waiting);
@@ -759,10 +1119,16 @@ static void log_later_signal_locked(int slot, int rssi, int64_t now)
 static bool observe_bound_rssi_locked(int slot, int rssi, const char *source, const char *rpa, int64_t now_ms)
 {
     if (scan_suspended_locked()) return false; // late advertisement after scan cancellation
+    if (slot_is_car(slot)) {
+        observe_car_locked(slot, rssi, car_connected_locked(slot), now_ms);
+        return false;
+    }
     expire_signal_locked(now_ms);
     ble_presence_t *p = &state.phones[slot];
     bool was_near = p->logic.stable == BLE_CROSSING_NEAR;
-    bool occupied = any_near_locked();
+    // Only a phone can unlock. A car slot still counts as presence elsewhere,
+    // so it keeps suppressing the automatic lock while it stays in the cabin.
+    bool occupied = any_phone_near_locked() || (was_near && p->awaiting_phone_sample);
     // Waiting for cooldown is not a trigger. Once prepared, a door request
     // retains its direction through queueing, authentication and bounded retries.
     bool waiting = state.loss_lock_waiting || state.far_waiting ||
@@ -770,11 +1136,13 @@ static bool observe_bound_rssi_locked(int slot, int rssi, const char *source, co
     if (rssi >= state.config.near) {
         state.loss_lock_waiting = state.far_waiting = false;
     }
-    if (!p->visible && ++state.preconnect_session == 0) ++state.preconnect_session;
+    if ((!p->visible || p->awaiting_phone_sample) && ++state.preconnect_session == 0) ++state.preconnect_session;
+    p->awaiting_phone_sample = false;
     if (!state.has_rssi) state.presence_session = state.preconnect_session;
     state.last_slot = slot;
     ble_presence_observe(p, &state.config, rssi, now_ms);
     p->connected_sample = !strcmp(source, "connected");
+    p->irk_sample = !strcmp(source, "irk_hw") || !strcmp(source, "irk_rpa");
     log_later_signal_locked(slot, rssi, now_ms);
     bool near = p->logic.stable == BLE_CROSSING_NEAR;
     // Do not rearm a one-shot loss lock while it is still in flight.
@@ -797,9 +1165,6 @@ static bool observe_bound_rssi_locked(int slot, int rssi, const char *source, co
     state.bound_seen_ms = now_ms;
     state.bound_sample_ms = now_ms;
     byd_legacy_phone_seen(state.preconnect_session);
-    // A bonded connection can arrive well after the first advertisement.
-    if (state.config.micro_enabled && p->connected_sample && !state.config.dry_run)
-        byd_legacy_preconnect_wake();
     state.signal_source = source;
     if (rpa && rpa[0]) {
         strlcpy(state.resolved_rpa, rpa, sizeof(state.resolved_rpa));
@@ -823,8 +1188,7 @@ static bool observe_bound_rssi_locked(int slot, int rssi, const char *source, co
     }
     check_loss_lock_locked(now_ms);
     if (!state.stay_until_ms && near && rssi >= state.config.near && state.unlock_waiting && !state.auto_pending &&
-            !state.retry_at_ms && state.pending_trigger == BLE_CROSSING_NONE && now_ms >= state.logic.next_command_ms &&
-            vehicle_operation_current() != VEHICLE_OP_MICRO) {
+            !state.retry_at_ms && state.pending_trigger == BLE_CROSSING_NONE && now_ms >= state.logic.next_command_ms) {
         state.unlock_waiting = false;
         state.logic.next_command_ms = now_ms + state.logic.cooldown_ms;
         prepare_trigger_locked(BLE_CROSSING_NEAR, rssi, false);
@@ -908,9 +1272,12 @@ static int gatt_hid_access(uint16_t conn_handle, uint16_t attr_handle,
     if (descriptor || (ctxt->chr->flags & BLE_GATT_CHR_F_READ_ENC) ||
             uuid == 0x2A4C || uuid == 0x2A4E) {
         xSemaphoreTake(ble_mutex, portMAX_DELAY);
-        bool phone = state.connected && conn_handle == state.phone_conn_handle;
+        bool authorized = state.connected && conn_handle == state.phone_conn_handle;
+        for (unsigned i = 0; i < BLE_CAR_LINKS; ++i)
+            if (car_link_slot_locked(&state.car_links[i]) >= 0 &&
+                state.car_links[i].handle == conn_handle) authorized = true;
         xSemaphoreGive(ble_mutex);
-        if (!phone) return BLE_ATT_ERR_INSUFFICIENT_AUTHOR;
+        if (!authorized) return BLE_ATT_ERR_INSUFFICIENT_AUTHOR;
     }
     if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
         uint8_t value;
@@ -1125,9 +1492,18 @@ static int ble_gap_event_cb(struct ble_gap_event *event, void *arg)
         bool allowed = false;
         xSemaphoreTake(ble_mutex, portMAX_DELAY);
         state.active_adv_mode = ADV_MODE_OFF;
-        allowed = !state.connected && !state.clear_bonds_requested && !state.remove_count &&
-                  (state.pairing_active || any_irk_locked());
-        if (allowed) {
+        // The encrypted identity decides the role. Advertising may continue after a
+        // phone connected, but a second incoming link may only become a head unit.
+        bool secondary = state.connected && state.conn_authenticated &&
+                         !state.pairing_active && can_accept_car_locked();
+        allowed = !state.clear_bonds_requested && !state.remove_count &&
+                  !state.disconnect_requested && !state.joining_car &&
+                  (secondary || (!state.connected && (state.pairing_active || any_irk_locked())));
+        if (allowed && secondary) {
+            state.joining_car = true;
+            state.join_handle = handle;
+            state.join_started_ms = now_mono_ms();
+        } else if (allowed) {
             state.connected = true;
             state.repeat_pairing = false;
             state.conn_authenticated = false;
@@ -1150,9 +1526,10 @@ static int ble_gap_event_cb(struct ble_gap_event *event, void *arg)
     case BLE_GAP_EVENT_ENC_CHANGE: {
         uint16_t handle = event->enc_change.conn_handle;
         xSemaphoreTake(ble_mutex, portMAX_DELAY);
-        bool is_phone = handle == state.phone_conn_handle;
+        bool pending = (state.connected && handle == state.phone_conn_handle) ||
+                       (state.joining_car && handle == state.join_handle);
         xSemaphoreGive(ble_mutex);
-        if (!is_phone) return 0;
+        if (!pending) return 0;
         if (event->enc_change.status != 0) {
             ESP_LOGW(TAG, "BLE_ENC_FAILED status=%d", event->enc_change.status);
             ble_gap_terminate(handle, BLE_ERR_REM_USER_CONN_TERM);
@@ -1175,7 +1552,8 @@ static int ble_gap_event_cb(struct ble_gap_event *event, void *arg)
         bool just_paired = false;
         bool pair_save_failed = false;
         xSemaphoreTake(ble_mutex, portMAX_DELAY);
-        if (handle != state.phone_conn_handle) {
+        bool secondary = state.joining_car && state.join_handle == handle;
+        if (!secondary && (!state.connected || handle != state.phone_conn_handle)) {
             xSemaphoreGive(ble_mutex);
             memset(&sec, 0, sizeof(sec));
             return 0;
@@ -1185,6 +1563,22 @@ static int ble_gap_event_cb(struct ble_gap_event *event, void *arg)
         const ble_binding_t *known = slot >= 0 ? &state.devices.slots[slot] : NULL;
         bool reconnect = known && !strcmp(known->mac, id_addr) && known->has_irk && has_irk &&
                          !memcmp(known->irk, irk, BLE_IRK_LEN);
+        if (secondary || (!state.pairing_active && slot_is_car(slot))) {
+            bool attached = !state.pairing_active && !state.clear_bonds_requested &&
+                            !state.disconnect_requested && reconnect && attach_car_locked(slot, handle);
+            if (secondary) {
+                state.joining_car = false;
+            } else if (attached) {
+                state.connected = state.conn_authenticated = false;
+                state.phone_conn_handle = BLE_HS_CONN_HANDLE_NONE;
+            }
+            xSemaphoreGive(ble_mutex);
+            memset(&sec, 0, sizeof(sec));
+            if (attached) event_log_add("auto", 'I', "车机已连接，仅阻止自动锁车");
+            else ble_gap_terminate(handle, BLE_ERR_REM_USER_CONN_TERM);
+            notify_worker();
+            return 0;
+        }
         // An already bonded phone may reconnect as soon as HID advertising starts.
         // Keep the pairing window open for the next family member.
         if (state.pairing_active && reconnect && !state.repeat_pairing) {
@@ -1211,8 +1605,16 @@ static int ble_gap_event_cb(struct ble_gap_event *event, void *arg)
             }
         }
         bool discard_unbound = terminate && slot < 0;
-        state.conn_authenticated = !terminate;
-        state.connected_slot = slot;
+        bool car = !terminate && slot_is_car(slot);
+        if (car) {
+            terminate = !attach_car_locked(slot, handle);
+            if (!terminate) {
+                state.connected = false;
+                state.phone_conn_handle = BLE_HS_CONN_HANDLE_NONE;
+            }
+        }
+        state.conn_authenticated = !terminate && !car;
+        if (!car) state.connected_slot = slot;
         xSemaphoreGive(ble_mutex);
         memset(&sec, 0, sizeof(sec));
 
@@ -1225,6 +1627,8 @@ static int ble_gap_event_cb(struct ble_gap_event *event, void *arg)
             }
             if (!discard_unbound || ble_gap_unpair(&desc.peer_id_addr) != 0)
                 ble_gap_terminate(handle, BLE_ERR_REM_USER_CONN_TERM);
+        } else if (car) {
+            event_log_add("auto", 'I', "车机已重新配对，仅阻止自动锁车");
         } else if (just_paired) {
             ESP_LOGI(TAG, "BLE_PAIRED addr=%s irk=%d", id_addr, has_irk ? 1 : 0);
             event_log_add("ble", 'I', "手机配对成功 %s (IRK=%s)", id_addr, has_irk ? "已保存" : "无");
@@ -1267,6 +1671,18 @@ static int ble_gap_event_cb(struct ble_gap_event *event, void *arg)
 
     case BLE_GAP_EVENT_DISCONNECT:
         xSemaphoreTake(ble_mutex, portMAX_DELAY);
+        if (detach_car_locked(event->disconnect.conn.conn_handle)) {
+            xSemaphoreGive(ble_mutex);
+            event_log_add("auto", 'I', "车机已断开，等待信号超时后判断锁车（原因 %d）", event->disconnect.reason);
+            notify_worker();
+            return 0;
+        }
+        if (state.joining_car && event->disconnect.conn.conn_handle == state.join_handle) {
+            state.joining_car = false;
+            xSemaphoreGive(ble_mutex);
+            notify_worker();
+            return 0;
+        }
         if (event->disconnect.conn.conn_handle != state.phone_conn_handle) {
             xSemaphoreGive(ble_mutex);
             return 0;
@@ -1290,6 +1706,10 @@ static void ble_on_reset(int reason)
     ESP_LOGW(TAG, "BLE_RESET reason=%d", reason);
     xSemaphoreTake(ble_mutex, portMAX_DELAY);
     state.synced = false;
+    state.joining_car = false;
+    for (unsigned i = 0; i < BLE_CAR_LINKS; ++i)
+        if (state.car_links[i].active) detach_car_locked(state.car_links[i].handle);
+    state.gap_appearance = 0;
     set_scan_pause_locked(&state.host_suspended, true);
     state.active_scan_mode = SCAN_MODE_OFF;
     state.active_adv_mode = ADV_MODE_OFF;
@@ -1474,7 +1894,19 @@ bool ble_monitor_pairing(void)
     return pairing;
 }
 
-static void apply_adv_mode(adv_mode_t desired, uint8_t own_addr_type)
+// Called at startup and then exclusively on the NimBLE host task. A failed
+// update leaves the old value intact and is retried by the next host poll.
+static void apply_gap_appearance(uint16_t appearance)
+{
+    if (ble_svc_gap_device_appearance_set(appearance) != 0) return;
+    xSemaphoreTake(ble_mutex, portMAX_DELAY);
+    state.gap_appearance = appearance;
+    bool synced = state.synced;
+    xSemaphoreGive(ble_mutex);
+    if (synced) notify_worker();
+}
+
+static void apply_adv_mode(adv_mode_t desired, uint8_t own_addr_type, uint16_t appearance)
 {
     if (ble_gap_adv_active()) {
         int rc = ble_gap_adv_stop();
@@ -1495,7 +1927,7 @@ static void apply_adv_mode(adv_mode_t desired, uint8_t own_addr_type)
     fields.uuids16 = uuids;
     fields.num_uuids16 = 1;
     fields.uuids16_is_complete = 1;
-    fields.appearance = BLE_APPEARANCE_GENERIC_HID;
+    fields.appearance = appearance;
     fields.appearance_is_present = 1;
     fields.name = (uint8_t *)state.key_name;
     fields.name_len = strlen(state.key_name);
@@ -1524,6 +1956,7 @@ static void apply_adv_mode(adv_mode_t desired, uint8_t own_addr_type)
     xSemaphoreTake(ble_mutex, portMAX_DELAY);
     if (rc == 0) {
         state.active_adv_mode = desired;
+        state.adv_appearance = appearance;
     } else {
         state.active_adv_mode = ADV_MODE_OFF;
         if (desired == ADV_MODE_PAIRING && rc != BLE_HS_EBUSY && rc != BLE_HS_EALREADY &&
@@ -1535,14 +1968,55 @@ static void apply_adv_mode(adv_mode_t desired, uint8_t own_addr_type)
     xSemaphoreGive(ble_mutex);
 }
 
-static bool trigger_current_locked(const ble_auto_request_t *request)
+// This sample belongs to one binding. An authenticated phone may switch
+// between connected RSSI and resolved advertisements without changing slots.
+static const char *boot_source_issue_locked(int slot, int64_t now)
+{
+    if (!state.synced || scan_suspended_locked() || state.resume_needs_sample ||
+        state.disconnect_requested || state.clear_bonds_requested) return "手机监测暂停";
+    if (slot < 0 || slot >= state.devices.count || slot_is_car(slot) ||
+        !state.devices.slots[slot].has_irk) return "需要已配对手机";
+    const ble_presence_t *p = &state.phones[slot];
+    if (!p->visible || p->awaiting_phone_sample || p->last_seen_ms < state.last_resume_ms ||
+        now < p->last_seen_ms) return "未收到新信号";
+    if (p->connected_sample) {
+        if (!state.connected || !state.conn_authenticated || state.connected_slot != slot ||
+            p->last_seen_ms < state.conn_started_ms) return "连接样本已失效";
+    } else if (!p->irk_sample) return "未识别到配对广播";
+    return NULL;
+}
+
+static const char *boot_phone_issue_locked(int slot, int64_t now)
+{
+    const char *issue = boot_source_issue_locked(slot, now);
+    if (issue) return issue;
+    const ble_presence_t *p = &state.phones[slot];
+    if (now - p->last_seen_ms > (p->connected_sample ? BLE_BOOT_CONNECTED_MS : BLE_BOOT_ADVERT_MS))
+        return "信号已过期";
+    if (p->rssi < state.config.near) return "低于靠近阈值";
+    if (p->logic.stable != BLE_CROSSING_NEAR) return "靠近确认包不足";
+    return NULL;
+}
+
+static bool trigger_current_locked(const ble_auto_request_t *request, int64_t now, bool ac)
 {
     if (state.stay_until_ms || request->config_session != state.config_session ||
-            request->device >= state.devices.count ||
-            !(request->lock ? state.config.auto_lock : state.config.auto_unlock)) return false;
+            request->device >= state.devices.count) return false;
+    if (request->lock ? car_present_locked() : slot_is_car(request->device)) return false;
+    if (request->boot) {
+        // The button selects a direction without fabricating an arrival or a
+        // departure. Never transfer its authority to another phone or visit.
+        return state.config_saved && !request->signal_loss && request->presence_session && state.has_rssi &&
+               request->presence_session == state.presence_session &&
+               request->approach_generation == state.approach_generation &&
+               request->boot_visit == state.phones[request->device].near_visit &&
+               !(ac ? boot_source_issue_locked(request->device, now) : boot_phone_issue_locked(request->device, now));
+    }
+    if (request->lock ? !state.config.auto_lock : !state.config.auto_unlock) return false;
     if (request->signal_loss) return request->lock;
     if (!state.has_rssi || request->presence_session != state.presence_session) return false;
-    return state.phones[request->device].visible || (!request->lock && any_near_locked());
+    const ble_presence_t *p = &state.phones[request->device];
+    return (p->visible && !p->awaiting_phone_sample) || (!request->lock && any_phone_near_locked());
 }
 
 // These failures identify a pre-transmission problem. Rejections, missing
@@ -1564,13 +2038,14 @@ static bool transient_before_tx(const char *reason)
 // Only a not-yet-sent FAR request can become a loss request.
 static bool refresh_unsent_locked(ble_auto_request_t *r)
 {
-    if (r->lock && !r->signal_loss && r->device < state.devices.count &&
+    if (!r->boot && r->lock && !r->signal_loss && r->device < state.devices.count &&
             !state.phones[r->device].visible) r->signal_loss = true;
-    return trigger_current_locked(r);
+    return trigger_current_locked(r, now_mono_ms(), false);
 }
 
 static bool schedule_retry_locked(ble_auto_request_t r, const char *reason, int64_t now, bool was_queued)
 {
+    if (r.boot && !was_queued) return false; // Never defer a button press behind an unrelated owner.
     // Only the first unsent Legacy approach may recover from an auth timeout.
     // Let the monitor revalidate presence; a preconnection alone is not a trigger.
     bool auth_timeout = was_queued && !r.lock && !r.retries && reason && !strcmp(reason, "ble_auth_timeout");
@@ -1587,20 +2062,19 @@ static bool schedule_retry_locked(ble_auto_request_t r, const char *reason, int6
     return true;
 }
 
-// A door request may use its original phone regardless of its current zone.
-// A different phone may stand in for it only if independently confirmed near.
-typedef enum { PRESENCE_ONLY, AC_NEAR } phone_check_t;
-
-static int matching_phone_locked(const ble_auto_request_t *r, int64_t now, int64_t not_before,
-                                 phone_check_t check)
+// Proximity requests may use another independently near phone for unlocking.
+// BOOT must keep the original paired phone nearby in either direction.
+static int matching_phone_locked(const ble_auto_request_t *r, int64_t now, int64_t not_before)
 {
+    if (r->boot)
+        return !boot_phone_issue_locked(r->device, now) &&
+               state.phones[r->device].last_seen_ms >= not_before ? r->device : -1;
     for (unsigned i = 0; i < state.devices.count; ++i) {
         const ble_presence_t *p = &state.phones[i];
-        if (!p->visible || p->last_seen_ms < state.last_resume_ms || p->last_seen_ms < not_before ||
+        if (slot_is_car(i) || p->awaiting_phone_sample || !p->visible || p->last_seen_ms < state.last_resume_ms || p->last_seen_ms < not_before ||
                 now - p->last_seen_ms >= signal_timeout_ms_locked()) continue;
         bool near = p->logic.stable == BLE_CROSSING_NEAR;
         if (i != r->device && (r->lock || !near)) continue;
-        if (check == AC_NEAR && (!near || p->rssi < state.config.near)) continue;
         return i;
     }
     return -1;
@@ -1622,10 +2096,11 @@ static void collect_retry_locked(int64_t now)
             vehicle_operation_current() != VEHICLE_OP_IDLE) return;
     if (!r->signal_loss) {
         // Rechecking an old sample on a timer cannot authorize another unlock.
-        int64_t earliest = r->lock ? 0 : state.retry_at_ms;
-        if (!r->lock && earliest < now - BLE_RETRY_SAMPLE_FRESH_MS)
+        bool fresh = !r->lock || r->boot;
+        int64_t earliest = fresh ? state.retry_at_ms : 0;
+        if (fresh && earliest < now - BLE_RETRY_SAMPLE_FRESH_MS)
             earliest = now - BLE_RETRY_SAMPLE_FRESH_MS;
-        int device = matching_phone_locked(r, now, earliest, PRESENCE_ONLY);
+        int device = matching_phone_locked(r, now, earliest);
         if (device < 0) return;
         r->device = device;
     }
@@ -1633,6 +2108,101 @@ static void collect_retry_locked(int64_t now)
     state.pending_trigger_request = *r;
     state.pending_trigger_rssi = state.phones[r->device].rssi;
     state.retry_at_ms = 0;
+}
+
+// The monitor holds ble_mutex through queue admission and publication. The
+// executor acquires the same mutex before routing, even on the second S3 core.
+static const char *submit_trigger_locked(const ble_auto_request_t *automatic, int rssi, int64_t mono_ms)
+{
+    const char *action = automatic->lock ? "lock" : "unlock";
+    const char *reason = NULL;
+    bool dry_run = state.config.dry_run;
+    bool accepted = !dry_run && local_admin_submit_auto_control(action, automatic, &reason);
+    state.last_event.action = action;
+    state.last_event.boot = automatic->boot;
+    state.last_event.mode = dry_run ? "dry_run" : "live";
+    state.last_event.rssi = rssi;
+    state.last_event.at_ms = now_epoch_ms();
+    state.last_event_mono_ms = mono_ms;
+    if (dry_run) {
+        state.last_event.state = "simulated";
+        state.last_event.reason = "dry_run_recorded";
+    } else if (accepted) {
+        state.auto_pending = true;
+        state.auto_request = *automatic;
+        state.logic.next_command_ms = mono_ms + state.logic.cooldown_ms;
+        state.last_event.state = "queued";
+        state.last_event.reason = "";
+    } else {
+        if (!reason) reason = "control_busy";
+        state.last_event.state = "not_sent";
+        state.last_event.reason = reason;
+        schedule_retry_locked(*automatic, reason, mono_ms, false);
+        return reason;
+    }
+    return NULL;
+}
+
+static const char *boot_blocked_locked(bool lock)
+{
+    if (state.stay_until_ms) return "临时驻留中";
+    if (state.auto_pending || vehicle_operation_current() != VEHICLE_OP_IDLE) return "设备忙，请稍后再按";
+    if (lock && car_present_locked()) return "车机蓝牙在场";
+    if (!state.synced || scan_suspended_locked()) return "手机监测暂停";
+    if (!has_phone_locked(true)) return "请先配对手机";
+    if (!state.config_saved && !state.config.dry_run) return "请先保存蓝牙自动化设置";
+    if (!state.has_rssi || !state.presence_session) return "未收到手机信号";
+    return NULL;
+}
+
+void ble_monitor_submit_boot(bool lock, const char *gesture)
+{
+    if (!ble_mutex) return;
+    const char *label = lock ? "上锁" : "解锁";
+    xSemaphoreTake(ble_mutex, portMAX_DELAY);
+    int64_t now = now_mono_ms();
+    const char *why = boot_blocked_locked(lock);
+    int slot = -1, latest = -1;
+    if (!why) {
+        for (int i = 0; i < state.devices.count; ++i) {
+            const ble_presence_t *p = &state.phones[i];
+            if (slot_is_car(i) || !state.devices.slots[i].has_irk || !p->visible) continue;
+            if (latest < 0 || p->last_seen_ms > state.phones[latest].last_seen_ms) latest = i;
+            if (!boot_phone_issue_locked(i, now) && (slot < 0 || p->last_seen_ms > state.phones[slot].last_seen_ms))
+                slot = i;
+        }
+        if (slot < 0) why = latest < 0 ? "未收到配对手机信号" : boot_phone_issue_locked(latest, now);
+    }
+    if (slot < 0 && latest < 0) {
+        xSemaphoreGive(ble_mutex);
+        event_log_add("ctrl", 'W', "%s，%s未发送，%s", gesture, label, why);
+        return;
+    }
+    const ble_presence_t *p = &state.phones[slot < 0 ? latest : slot];
+    int rssi = p->rssi, near = state.config.near;
+    int64_t age = now - p->last_seen_ms;
+    const char *source = p->connected_sample ? "连接" : "广播";
+    bool dry = state.config.dry_run;
+    if (slot >= 0) {
+        ble_auto_request_t command = door_request_locked(lock, slot, rssi, false);
+        command.boot = true;
+        command.boot_visit = p->near_visit;
+        // A validated press supersedes unissued work for this visit. Even if
+        // admission fails, do not replay an older potentially opposite action.
+        state.pending_trigger = BLE_CROSSING_NONE;
+        state.retry_at_ms = 0;
+        state.unlock_waiting = state.far_waiting = state.loss_lock_waiting = false;
+        state.watch_unlock_signal = false;
+        why = submit_trigger_locked(&command, rssi, now);
+    }
+    xSemaphoreGive(ble_mutex);
+    if (why && slot >= 0) {
+        event_log_add("ctrl", 'W', "%s，%s未入队 (%s)", gesture, label, why);
+        return;
+    }
+    event_log_add("ctrl", why ? 'W' : 'I', "%s %s%s%s · %s%d dBm，近%d，样本%lldms",
+                  gesture, label, why ? "未发送，" : dry ? "演练，未发送" : "已入队",
+                  why ? why : "", source, rssi, near, (long long)age);
 }
 
 static void handle_pending_trigger(void)
@@ -1643,10 +2213,6 @@ static void handle_pending_trigger(void)
         if (expired) set_stay_locked(0);
         xSemaphoreGive(ble_mutex);
         if (expired) event_log_add("auto", 'I', "临时驻留到期，等待新的感应事件");
-        return;
-    }
-    if (vehicle_operation_current() == VEHICLE_OP_MICRO) {
-        xSemaphoreGive(ble_mutex);
         return;
     }
     int64_t mono_ms = now_mono_ms();
@@ -1670,34 +2236,13 @@ static void handle_pending_trigger(void)
         xSemaphoreGive(ble_mutex);
         return;
     }
-    if (!automatic.signal_loss && matching_phone_locked(&automatic, mono_ms, 0, PRESENCE_ONLY) < 0) {
+    if (!automatic.signal_loss && matching_phone_locked(&automatic, mono_ms, 0) < 0) {
         xSemaphoreGive(ble_mutex);
         return;
     }
     state.pending_trigger = BLE_CROSSING_NONE;
-    const char *action = event == BLE_CROSSING_NEAR ? "unlock" : "lock";
-    const char *reject_reason = NULL;
-    bool accepted = !dry_run && local_admin_submit_auto_control(action, &automatic, &reject_reason);
-    state.last_event.action = action;
-    state.last_event.mode = dry_run ? "dry_run" : "live";
-    state.last_event.rssi = rssi;
-    state.last_event.at_ms = now_epoch_ms();
-    state.last_event_mono_ms = mono_ms;
-    if (dry_run) {
-        state.last_event.state = "simulated";
-        state.last_event.reason = "dry_run_recorded";
-    } else if (accepted) {
-        state.auto_pending = true;
-        state.auto_request = automatic;
-        state.logic.next_command_ms = mono_ms + state.logic.cooldown_ms;
-        state.last_event.state = "queued";
-        state.last_event.reason = "";
-    } else {
-        if (!reject_reason) reject_reason = "control_busy";
-        state.last_event.state = "not_sent";
-        state.last_event.reason = reject_reason;
-        schedule_retry_locked(automatic, reject_reason, mono_ms, false);
-    }
+    const char *action = automatic.lock ? "lock" : "unlock";
+    const char *reject_reason = submit_trigger_locked(&automatic, rssi, mono_ms);
     bool deferred = state.retry_at_ms != 0;
     xSemaphoreGive(ble_mutex);
 
@@ -1719,7 +2264,11 @@ static void handle_pending_trigger(void)
         return;
     }
 
-    if (!accepted) {
+    if (automatic.boot) {
+        event_log_add_critical("ctrl", reject_reason ? 'W' : 'I', "BOOT %s第 %u 次重试%s%s",
+                               automatic.lock ? "上锁" : "解锁", (unsigned)automatic.retries,
+                               reject_reason ? "未入队 " : "已入队", reject_reason ? reject_reason : "");
+    } else if (reject_reason) {
         event_log_add_critical("auto", 'W', "%s%s未入队 (%s, %s)",
                                automatic.signal_loss ? "失联" : "",
                                automatic.lock ? "锁车" : "解锁", reject_reason,
@@ -1738,6 +2287,38 @@ static void handle_pending_trigger(void)
 
 // Run phone GAP operations on the host so a disconnected phone handle cannot
 // be reassigned to the car between taking the snapshot and using it.
+// Only the host task touches NimBLE. A failed RSSI read does not lose a live
+// encrypted link. Validate again under the mutex after every unlocked host call.
+static void poll_cars_on_host(void)
+{
+    for (unsigned i = 0; i < BLE_CAR_LINKS; ++i) {
+        xSemaphoreTake(ble_mutex, portMAX_DELAY);
+        ble_car_link_t *link = &state.car_links[i];
+        bool active = link->active;
+        uint16_t handle = link->handle;
+        xSemaphoreGive(ble_mutex);
+        if (!active) continue;
+        struct ble_gap_conn_desc desc;
+        bool found = ble_gap_conn_find(handle, &desc) == 0;
+        bool live = found && desc.sec_state.encrypted && desc.sec_state.bonded;
+        int8_t rssi = 127;
+        if (live && (ble_gap_conn_rssi(handle, &rssi) != 0 || rssi < -127 || rssi > 20)) rssi = 127;
+        bool terminate = false;
+        xSemaphoreTake(ble_mutex, portMAX_DELAY);
+        if (link->active && link->handle == handle) {
+            int slot = car_link_slot_locked(link);
+            if (slot >= 0 && live) {
+                observe_car_locked(slot, rssi, true, now_mono_ms());
+            } else {
+                detach_car_locked(handle);
+                terminate = found;
+            }
+        }
+        xSemaphoreGive(ble_mutex);
+        if (terminate) ble_gap_terminate(handle, BLE_ERR_REM_USER_CONN_TERM);
+    }
+}
+
 static void poll_phone_on_host(struct ble_npl_event *event)
 {
     (void)event;
@@ -1746,11 +2327,19 @@ static void poll_phone_on_host(struct ble_npl_event *event)
     char removed[BLE_MAX_BOUND_DEVICES][BLE_ADDR_STR_LEN + 1];
     unsigned remove_count;
     uint16_t term_handle = BLE_HS_CONN_HANDLE_NONE;
+    uint16_t stale_car = BLE_HS_CONN_HANDLE_NONE;
     xSemaphoreTake(ble_mutex, portMAX_DELAY);
     if (!state.synced) {
         xSemaphoreGive(ble_mutex);
         return;
     }
+    if (state.joining_car && (now_mono_ms() - state.join_started_ms > 12000 ||
+                             state.clear_bonds_requested || state.pairing_active || state.remove_count)) {
+        stale_car = state.join_handle;
+        state.joining_car = false;
+    }
+    uint16_t appearance = state.appearance;
+    bool update_appearance = appearance != state.gap_appearance;
     remove_count = state.remove_count;
     memcpy(removed, state.remove_bonds, sizeof(removed));
     state.remove_count = 0;
@@ -1764,6 +2353,9 @@ static void poll_phone_on_host(struct ble_npl_event *event)
     if (term_handle != BLE_HS_CONN_HANDLE_NONE) {
         ble_gap_terminate(term_handle, BLE_ERR_REM_USER_CONN_TERM);
     }
+    if (stale_car != BLE_HS_CONN_HANDLE_NONE) ble_gap_terminate(stale_car, BLE_ERR_REM_USER_CONN_TERM);
+    poll_cars_on_host();
+    if (update_appearance) apply_gap_appearance(appearance);
     if (do_clear || remove_count) {
         ble_addr_t peers[CONFIG_BT_NIMBLE_MAX_BONDS];
         int count = 0;
@@ -1844,6 +2436,14 @@ static void refresh_radio_scan_on_host(struct ble_npl_event *event)
     }
 }
 
+static adv_mode_t desired_advertising_locked(void)
+{
+    if (state.joining_car || (state.connected && !state.conn_authenticated)) return ADV_MODE_OFF;
+    if (state.pairing_active) return state.connected ? ADV_MODE_OFF : ADV_MODE_PAIRING;
+    if ((!state.connected && has_phone_locked(true)) || can_accept_car_locked()) return ADV_MODE_RECONNECT;
+    return ADV_MODE_OFF;
+}
+
 static void ble_monitor_worker(void *arg)
 {
     (void)arg;
@@ -1860,6 +2460,7 @@ static void ble_monitor_worker(void *arg)
         bool refresh_scan = false;
         bool need_adv = false;
         adv_mode_t desired_adv = ADV_MODE_OFF;
+        uint16_t appearance = 0;
         uint8_t own_addr_type = BLE_OWN_ADDR_PUBLIC;
         bool log_scan_done = false;
         size_t done_count = 0;
@@ -1889,18 +2490,12 @@ static void ble_monitor_worker(void *arg)
         if (state.synced) {
             refresh_scan = !state.scan_paused;
             own_addr_type = state.own_addr_type;
-            if (state.connected) {
-                desired_adv = ADV_MODE_OFF;
-            } else if (state.pairing_active) {
-                desired_adv = ADV_MODE_PAIRING;
-            } else if (any_irk_locked()) {
-                desired_adv = ADV_MODE_RECONNECT;
-            } else {
-                desired_adv = ADV_MODE_OFF;
-            }
-            if (desired_adv != state.active_adv_mode || (desired_adv != ADV_MODE_OFF && !adv_running)) {
-                need_adv = true;
-            }
+            desired_adv = desired_advertising_locked();
+            // On changes, publish only the value already applied by the host.
+            appearance = state.gap_appearance;
+            need_adv = desired_adv == ADV_MODE_OFF ? state.active_adv_mode != ADV_MODE_OFF :
+                       appearance == state.appearance &&
+                       (desired_adv != state.active_adv_mode || !adv_running || state.adv_appearance != appearance);
         }
         xSemaphoreGive(ble_mutex);
 
@@ -1922,7 +2517,7 @@ static void ble_monitor_worker(void *arg)
             ble_npl_eventq_put(nimble_port_get_dflt_eventq(), &refresh_scan_event);
         }
         if (need_adv) {
-            apply_adv_mode(desired_adv, own_addr_type);
+            apply_adv_mode(desired_adv, own_addr_type, appearance);
         }
     }
 }
@@ -1973,7 +2568,7 @@ void ble_monitor_start(void)
     ESP_ERROR_CHECK(ble_gatts_count_cfg(gatt_services) == 0 ? ESP_OK : ESP_FAIL);
     ESP_ERROR_CHECK(ble_gatts_add_svcs(gatt_services) == 0 ? ESP_OK : ESP_FAIL);
     ble_svc_gap_device_name_set(state.key_name);
-    ble_svc_gap_device_appearance_set(BLE_APPEARANCE_GENERIC_HID);
+    apply_gap_appearance(state.appearance);
     ble_store_config_init();
     ble_npl_event_init(&refresh_scan_event, refresh_radio_scan_on_host, NULL);
     ble_npl_event_init(&poll_phone_event, poll_phone_on_host, NULL);
@@ -1997,6 +2592,7 @@ void ble_monitor_get_status(ble_monitor_status_t *out)
         out->pair_remaining_sec = (state.pairing_deadline_ms - now_ms + 999) / 1000;
     }
     strlcpy(out->key_name, state.key_name, sizeof(out->key_name));
+    out->appearance = state.appearance;
     out->connected = state.connected && state.conn_authenticated;
     out->signal_source = state.signal_source ? state.signal_source : "";
     strlcpy(out->resolved_rpa, state.resolved_rpa, sizeof(out->resolved_rpa));
@@ -2010,12 +2606,18 @@ void ble_monitor_get_status(ble_monitor_status_t *out)
         memcpy(dst->name, d->name, sizeof(dst->name));
         dst->has_irk = d->has_irk;
         dst->state = p->logic.stable;
-        dst->visible = p->visible;
+        dst->car = slot_is_car((int)i);
+        dst->car_connected = car_connected_locked(i);
+        dst->visible = p->visible && !p->awaiting_phone_sample;
         dst->rssi = p->rssi;
-        dst->last_seen_ms = p->last_seen_ms;
+        dst->last_seen_ms = dst->visible ? p->last_seen_ms : 0;
     }
     out->config = state.config;
     out->stay_minutes = state.stay_minutes;
+#if CONFIG_IDF_TARGET_ESP32S3
+    out->tx_brightness = state.tx_brightness;
+    out->rgb_brightness = state.rgb_brightness;
+#endif
     if (state.has_rssi) {
         const ble_binding_t *d = &state.devices.slots[state.last_slot];
         memcpy(out->config.address, d->mac, sizeof(d->mac));
@@ -2049,8 +2651,6 @@ void ble_monitor_get_status(ble_monitor_status_t *out)
         out->detail = "unbound";
     } else if (!ble_automation_enabled(&state.config)) {
         out->detail = fresh_rssi ? "monitoring_only" : "auto_disabled";
-    } else if (state.config.micro_enabled && !state.config.auto_lock) {
-        out->detail = "micro_enabled";
     } else if (state.auto_pending) {
         out->detail = "auto_busy";
     } else if (state.retry_at_ms) {
@@ -2210,6 +2810,15 @@ esp_err_t ble_monitor_unbind(const char *mac)
         xSemaphoreGive(ble_mutex);
         return ESP_FAIL;
     }
+    // The binding list is authoritative. A power cut before cleanup is safe:
+    // load_car_record ignores addresses absent from devices_v1.
+    int ci = mac ? car_index_locked(normalized) : -1;
+    if (ci >= 0 || (!mac && state.cars.count)) {
+        if (mac) remove_car_mark(&state.cars, ci);
+        else state.cars = (ble_car_record_t){.magic = BLE_CAR_MAGIC, .version = 1};
+        if (!save_car_record_locked(&state.cars))
+            event_log_add("ble", 'W', "解绑已保存，旧车机标记将在加载时忽略");
+    }
     save_config_nvs_locked();
     end_pairing_locked("idle");
     if (mac) {
@@ -2232,22 +2841,9 @@ esp_err_t ble_monitor_unbind(const char *mac)
     state.loss_lock_waiting = state.far_waiting = state.unlock_waiting = false;
     cancel_retry_locked("config_changed");
     state.lock_armed = any_near_locked();
-    state.logic.stable = state.lock_armed ? BLE_CROSSING_NEAR : BLE_CROSSING_NONE;
-    int latest = -1;
-    for (int i = 0; i < list.count; ++i)
-        if (state.phones[i].visible && (latest < 0 || state.phones[i].last_seen_ms > state.phones[latest].last_seen_ms))
-            latest = i;
-    if (latest < 0) {
-        reset_session_locked();
-    } else {
-        state.last_slot = latest;
-        state.bound_rssi = state.phones[latest].rssi;
-        state.bound_seen_ms = state.phones[latest].timeout_base_ms;
-        state.bound_sample_ms = state.phones[latest].last_seen_ms;
-        state.recovery.seen_at_ms = state.bound_seen_ms;
-        state.signal_source = "";
-        state.resolved_rpa[0] = 0;
-    }
+    state.logic.stable = any_phone_near_locked() ? BLE_CROSSING_NEAR : BLE_CROSSING_NONE;
+    select_latest_phone_locked();
+    if (!state.has_rssi && !car_present_locked()) reset_session_locked();
     xSemaphoreGive(ble_mutex);
     event_log_add("ble", 'I', "已移除蓝牙设备 %s", mac ? normalized : "全部");
     notify_worker();
@@ -2275,27 +2871,26 @@ esp_err_t ble_monitor_bind(const char *address, const char *name)
 
 esp_err_t ble_monitor_update_config(bool auto_unlock, bool auto_lock, bool dry_run,
                                int near, int far, int cooldown_seconds,
-                               int signal_timeout_seconds, int near_samples, bool dk_auto_preconnect, bool unlock_ac, bool micro_enabled,
+                               int signal_timeout_seconds, int near_samples, bool dk_auto_preconnect, bool unlock_ac,
                                bool power_off, uint8_t power_cmd, bool close_windows, uint8_t window_cmd,
-                               const char **error_message)
+                               int lock_step_ms, const char **error_message)
 {
+    if (lock_step_ms < 0 || lock_step_ms > BLE_LOCK_STEP_MAX_MS || lock_step_ms % BLE_LOCK_STEP_UNIT_MS) {
+        if (error_message) *error_message = "联动指令间隔须为 0～3000 毫秒，按 100 毫秒递增";
+        return ESP_ERR_INVALID_ARG;
+    }
     if (!byd_power_command(power_cmd) || (window_cmd != 0x0c && window_cmd != 0x0b) ||
             !ble_validate_thresholds(near, far, cooldown_seconds, signal_timeout_seconds, near_samples)) {
         if (error_message) *error_message = "Invalid thresholds, cooldown, timeout or near samples";
         return ESP_ERR_INVALID_ARG;
     }
     xSemaphoreTake(ble_mutex, portMAX_DELAY);
-    if (micro_enabled && !any_irk_locked()) {
+    if (auto_unlock && state.devices.count && !has_phone_locked(false)) {
         xSemaphoreGive(ble_mutex);
-        if (error_message) *error_message = "请先通过蓝牙配对手机，固定地址绑定不能启用微动开关";
+        if (error_message) *error_message = "只有车机时无法靠近解锁，请先绑定手机";
         return ESP_ERR_INVALID_ARG;
     }
-    if (auto_unlock && micro_enabled) {
-        xSemaphoreGive(ble_mutex);
-        if (error_message) *error_message = "微动开关与靠近自动解锁只能开启一项";
-        return ESP_ERR_INVALID_ARG;
-    }
-    if ((micro_enabled || auto_unlock || auto_lock) && state.config.address[0] == '\0') {
+    if ((auto_unlock || auto_lock) && state.config.address[0] == '\0') {
         xSemaphoreGive(ble_mutex);
         if (error_message) *error_message = "Bind a Bluetooth device first";
         return ESP_ERR_INVALID_ARG;
@@ -2304,7 +2899,7 @@ esp_err_t ble_monitor_update_config(bool auto_unlock, bool auto_lock, bool dry_r
     const ble_automation_config_t *old = &state.config;
     bool new_lock_policy = old->auto_lock != auto_lock || old->dry_run != dry_run;
     bool thresholds_changed = old->near != near || old->far != far || old->near_samples != near_samples;
-    bool policy_changed = thresholds_changed || old->micro_enabled != micro_enabled ||
+    bool policy_changed = thresholds_changed ||
                           old->auto_unlock != auto_unlock ||
                           old->auto_lock != auto_lock || old->dry_run != dry_run ||
                           old->signal_timeout_seconds != signal_timeout_seconds ||
@@ -2312,22 +2907,24 @@ esp_err_t ble_monitor_update_config(bool auto_unlock, bool auto_lock, bool dry_r
     if (state.config_saved && !policy_changed && old->auto_lock_power_off == power_off &&
             old->dk_auto_preconnect == dk_auto_preconnect && old->auto_unlock_ac == unlock_ac &&
             old->power_off_cmd == power_cmd && old->auto_lock_close_windows == close_windows &&
-            old->close_window_cmd == window_cmd) {
+            old->close_window_cmd == window_cmd && old->lock_step_ms == lock_step_ms) {
         xSemaphoreGive(ble_mutex);
         return ESP_OK;
     }
     state.config.dk_auto_preconnect = dk_auto_preconnect;
     state.config.auto_unlock_ac = unlock_ac;
-    state.config.micro_enabled = micro_enabled;
     state.config.auto_lock_power_off = power_off;
     state.config.power_off_cmd = power_cmd;
     state.config.auto_lock_close_windows = close_windows;
     state.config.close_window_cmd = window_cmd;
+    state.config.lock_step_ms = (uint16_t)lock_step_ms;
     ble_config_update(&state.config, auto_unlock, auto_lock, dry_run, near, far,
                       cooldown_seconds, signal_timeout_seconds, near_samples);
     bool saved = save_config_nvs_locked();
     if (!saved) {
-        state.config.micro_enabled = false;
+        // A later phone pairing also persists the automation record. Do not
+        // let that accidentally turn an unsaved BOOT linkage into a live one.
+        state.config.auto_lock_power_off = state.config.auto_lock_close_windows = false;
         state.config.auto_unlock = false;
         state.config.auto_unlock_ac = false;
         state.config.auto_lock = false;
@@ -2369,8 +2966,46 @@ esp_err_t ble_monitor_update_config(bool auto_unlock, bool auto_lock, bool dry_r
     return ESP_OK;
 }
 
-// A change of direction alone never cancels a triggered door command.
-// Only the optional AC follow-up needs a fresh RSSI at the time of writing.
+// AC inherits the confirmed approach, not the instantaneous entry threshold.
+// Select a phone from that visit, preferring the original if its sample is fresh.
+// An unconfirmed FAR candidate is still NEAR until the normal departure filter fires.
+static const char *ac_signal_locked(const ble_auto_request_t *r, int64_t now, bool writing, int *slot)
+{
+    if (state.resume_needs_sample || scan_suspended_locked()) return "ac_paused";
+    if (!state.has_rssi) return "ac_lost";
+    if (!r->presence_session || r->presence_session != state.presence_session ||
+        r->approach_generation != state.approach_generation) return "ac_visit_changed";
+    // The AC step uses the usual 1 s freshness check and waits for a new
+    // sample below. Only the original BOOT phone can authorize this follow-up.
+    if (r->lock || !trigger_current_locked(r, now, true)) return "ac_monitor_changed";
+
+    int recent = -1;
+    bool departed = false;
+    for (unsigned i = 0; i < state.devices.count; ++i) {
+        if (r->boot && i != r->device) continue;
+        const ble_presence_t *p = &state.phones[i];
+        if (slot_is_car(i) || p->awaiting_phone_sample || !p->visible ||
+            p->last_seen_ms > now || now - p->last_seen_ms >= signal_timeout_ms_locked()) continue;
+        if (p->logic.stable != BLE_CROSSING_NEAR) {
+            if (i == r->device && p->logic.stable == BLE_CROSSING_FAR) departed = true;
+            continue;
+        }
+        if (i == r->device && p->last_seen_ms >= state.last_resume_ms &&
+            now - p->last_seen_ms <= BLE_AC_SAMPLE_FRESH_MS) {
+            recent = i;
+            break;
+        }
+        if (recent < 0 || p->last_seen_ms > state.phones[recent].last_seen_ms) recent = i;
+    }
+    if (recent < 0) return departed ? "ac_departed" : "ac_lost";
+    *slot = recent;
+    int64_t seen = state.phones[recent].last_seen_ms;
+    if (seen < state.last_resume_ms || (writing && now - seen > BLE_AC_SAMPLE_FRESH_MS))
+        return "near_sample_pending";
+    return "";
+}
+
+// A change of direction alone never cancels a triggered automatic door command.
 static bool check_auto_signal(const ble_auto_request_t *automatic, const char *action,
                               const char **reason, bool writing, ble_unlock_sample_t *sample)
 {
@@ -2381,48 +3016,36 @@ static bool check_auto_signal(const ble_auto_request_t *automatic, const char *a
     int slot = automatic->device;
     bool ac = strcmp(action, "ac_on") == 0;
     bool unlock = ac || strcmp(action, "unlock") == 0;
-    if (sample) *sample = (ble_unlock_sample_t){ .near = state.config.near, .age_ms = -1 };
+    if (sample) *sample = (ble_unlock_sample_t){ .near = state.config.near, .far = state.config.far, .age_ms = -1 };
     if (state.stay_until_ms) {
         why = "stay_mode";
     } else if (now_us >= automatic->deadline_us) {
         why = "queue_expired";
     } else if (automatic->config_session != state.config_session || state.config.dry_run ||
-               (unlock ? !state.config.auto_unlock : !state.config.auto_lock) ||
+               (!automatic->boot && (unlock ? !state.config.auto_unlock : !state.config.auto_lock)) ||
                (ac && (!automatic->auto_unlock_ac || !state.config.auto_unlock_ac || automatic->signal_loss))) {
         why = "config_changed";
+    } else if (ac) {
+        why = ac_signal_locked(automatic, now, writing, &slot);
+    } else if (automatic->lock && !unlock && car_present_locked()) {
+        why = "car_present";
+    } else if (automatic->boot) {
+        if (strcmp(action, automatic->lock ? "lock" : "unlock")) why = "invalid_action";
+        else if (!trigger_current_locked(automatic, now, false)) why = "boot_phone_required";
     } else if ((!unlock && strcmp(action, "lock") != 0) || !automatic->presence_session || automatic->lock == unlock ||
-               !trigger_current_locked(automatic) ||
-               (ac && automatic->approach_generation != state.approach_generation)) {
+               !trigger_current_locked(automatic, now, false)) {
         why = "signal_changed";
     } else if (state.resume_needs_sample || (automatic->lock && loss_guard_locked(now))) {
         why = "signal_changed";
-    } else if (writing && ac) {
-        int current = matching_phone_locked(automatic, now, now - BLE_AC_SAMPLE_FRESH_MS, AC_NEAR);
-        if (scan_suspended_locked()) {
-            why = "signal_changed";
-        } else if (current >= 0) {
-            slot = current;
-        } else {
-            // Hysteresis preserves NEAR during a dip. It may justify waiting,
-            // but never writing until a fresh sample meets the configured threshold.
-            why = "signal_changed";
-            for (unsigned i = 0; i < state.devices.count; ++i) {
-                const ble_presence_t *p = &state.phones[i];
-                if (!p->visible || p->logic.stable != BLE_CROSSING_NEAR ||
-                        p->rssi <= state.config.far || now - p->last_seen_ms >= signal_timeout_ms_locked()) continue;
-                why = "near_sample_pending";
-                slot = i;
-                break;
-            }
-        }
-    } else if (!automatic->signal_loss &&
-               matching_phone_locked(automatic, now, 0, ac ? AC_NEAR : PRESENCE_ONLY) < 0) {
+    } else if (!automatic->signal_loss && matching_phone_locked(automatic, now, 0) < 0) {
         why = "signal_changed";
     }
-    if (sample && slot < state.devices.count && state.phones[slot].visible) {
+    if (sample && slot < state.devices.count && !slot_is_car(slot) && !state.phones[slot].awaiting_phone_sample &&
+            state.phones[slot].visible && state.phones[slot].last_seen_ms <= now) {
         sample->rssi = state.phones[slot].rssi;
         sample->age_ms = now - state.phones[slot].last_seen_ms;
         sample->connected_sample = state.phones[slot].connected_sample;
+        sample->other_phone = slot != automatic->device;
     }
     xSemaphoreGive(ble_mutex);
     if (reason) *reason = why;
@@ -2440,35 +3063,14 @@ bool ble_monitor_can_write_auto(const ble_auto_request_t *automatic, const char 
     return check_auto_signal(automatic, action, reason, true, sample);
 }
 
-int64_t ble_monitor_micro_phone(void)
-{
-    xSemaphoreTake(ble_mutex, portMAX_DELAY);
-    int64_t now = now_mono_ms(), phone = 0;
-    int slot = state.connected_slot;
-    if (state.config.micro_enabled && !state.config.auto_unlock && !state.pairing_active &&
-        state.synced && state.connected && state.conn_authenticated && !scan_suspended_locked() &&
-        !state.stay_until_ms && !state.config.dry_run && !state.auto_pending &&
-        !state.retry_at_ms && state.pending_trigger == BLE_CROSSING_NONE &&
-        !state.disconnect_requested && !state.clear_bonds_requested &&
-        slot >= 0 && slot < state.devices.count && state.devices.slots[slot].has_irk) {
-        const ble_presence_t *p = &state.phones[slot];
-        if (p->visible && p->connected_sample && p->last_seen_ms >= state.conn_started_ms &&
-            now >= p->last_seen_ms && now - p->last_seen_ms <= 1500 &&
-            p->rssi >= -75 && p->rssi >= state.config.near)
-            phone = state.conn_started_ms;
-    }
-    xSemaphoreGive(ble_mutex);
-    return phone;
-}
-
-// Diagnostic only. A manual command never requires a phone signal.
+// Diagnostic only. Web control does not require a phone signal.
 bool ble_monitor_latest_sample(ble_unlock_sample_t *sample)
 {
     xSemaphoreTake(ble_mutex, portMAX_DELAY);
     int64_t now = now_mono_ms();
     int slot = state.last_slot;
     bool valid = state.has_rssi && !scan_suspended_locked() &&
-                 slot >= 0 && slot < state.devices.count && state.phones[slot].visible &&
+                 slot >= 0 && slot < state.devices.count && !slot_is_car(slot) && state.phones[slot].visible &&
                  state.phones[slot].last_seen_ms >= state.last_resume_ms &&
                  now - state.phones[slot].last_seen_ms < signal_timeout_ms_locked();
     if (valid) {
@@ -2493,14 +3095,14 @@ void ble_monitor_on_control_update(const char *result, const char *reason, bool 
         if (!pending) {
             state.watch_unlock_signal = !state.auto_request.lock && result && !strcmp(result, "acknowledged") &&
                                         reason && !strcmp(reason, "ble_ack");
+            bool success = result && (!strcmp(result, "confirmed") ||
+                           (!strcmp(result, "acknowledged") && reason && !strcmp(reason, "ble_ack")));
             if (result && !strcmp(result, "not_sent")) {
                 retry_auth = schedule_retry_locked(state.auto_request, reason, now_ms, true) &&
                              reason && !strcmp(reason, "ble_auth_timeout");
-            } else if (result && (!strcmp(result, "confirmed") ||
-                       (!strcmp(result, "acknowledged") && reason && !strcmp(reason, "ble_ack"))) &&
-                       state.auto_request.lock &&
+            } else if (success && state.auto_request.lock && !state.auto_request.boot &&
                        state.auto_request.approach_generation != state.approach_generation && state.config.auto_unlock &&
-                       state.auto_request.config_session == state.config_session && any_near_locked()) {
+                       state.auto_request.config_session == state.config_session && any_phone_near_locked()) {
                 // A separate return crossing occurred during this lock. Never replay
                 // an unlock receipt. The new crossing still needs fresh RSSI after cooldown.
                 state.unlock_waiting = true;
@@ -2511,6 +3113,20 @@ void ble_monitor_on_control_update(const char *result, const char *reason, bool 
     xSemaphoreGive(ble_mutex);
     if (retry_auth) event_log_add("auto", 'W', "解锁未发送，车机鉴权超时。1 秒后等待手机新信号重试");
 }
+
+#if CONFIG_IDF_TARGET_ESP32S3
+bool ble_monitor_read_indicators(bool *wifi, bool *stay, uint8_t *tx, uint8_t *rgb)
+{
+    // Never block the serial console behind pairing, storage or a BLE callback.
+    if (!ble_mutex || xSemaphoreTake(ble_mutex, 0) != pdTRUE) return false;
+    *wifi = state.wifi_active;
+    *stay = state.stay_until_ms != 0;
+    *tx = state.tx_brightness;
+    *rgb = state.rgb_brightness;
+    xSemaphoreGive(ble_mutex);
+    return true;
+}
+#endif
 
 void ble_monitor_set_wifi_state(bool enabled, bool joining)
 {

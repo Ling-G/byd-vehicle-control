@@ -7,7 +7,6 @@
 
 #include "bootloader_random.h"
 #include "ble_monitor.h"
-#include "driver/gpio.h"
 #include "esp_event.h"
 #include "esp_log.h"
 #include "esp_mac.h"
@@ -25,14 +24,6 @@
 #include "lwip/inet.h"
 #include "nvs_flash.h"
 
-#ifndef CONFIG_QCBY_BOOT_BUTTON_GPIO
-#if CONFIG_IDF_TARGET_ESP32S3
-#define CONFIG_QCBY_BOOT_BUTTON_GPIO GPIO_NUM_0
-#else
-#define CONFIG_QCBY_BOOT_BUTTON_GPIO GPIO_NUM_9
-#endif
-#endif
-#define BOOT_BUTTON_GPIO ((gpio_num_t)CONFIG_QCBY_BOOT_BUTTON_GPIO)
 #define USB_CONNECT_TIMEOUT_US INT64_C(20000000)
 #define USB_SCAN_WAIT_US INT64_C(5000000)
 #define STA_JOIN_US INT64_C(30000000)
@@ -422,70 +413,6 @@ static void persist_radio_state(bool enabled)
     }
 }
 
-typedef enum { BOOT_NONE, BOOT_WIFI, BOOT_STAY } boot_action_t;
-typedef struct {
-    int level;
-    int64_t changed_ms, down_ms;
-    bool armed, pressed, fired;
-} boot_button_t;
-
-static boot_action_t boot_sample(boot_button_t *btn, int level, int64_t now_ms)
-{
-    if (level != btn->level) {
-        btn->level = level;
-        btn->changed_ms = now_ms;
-    }
-    int64_t stable = now_ms - btn->changed_ms;
-    if (!btn->armed) {
-        // Ignore BOOT held during startup or left pressed after flashing.
-        if (level && stable >= 200) btn->armed = true;
-        return BOOT_NONE;
-    }
-    if (!level) {
-        if (!btn->pressed && stable >= 60) {
-            btn->pressed = true;
-            btn->fired = false;
-            btn->down_ms = btn->changed_ms;
-        }
-        if (btn->pressed && !btn->fired && now_ms - btn->down_ms >= 3000) {
-            btn->fired = true;
-            return BOOT_WIFI;
-        }
-    } else if (btn->pressed && stable >= 100) {
-        btn->pressed = false;
-        if (btn->fired) return BOOT_NONE;
-        int64_t held = btn->changed_ms - btn->down_ms;
-        if (held >= 3000) return BOOT_WIFI;
-        // An aborted Wi-Fi hold must not toggle temporary stay.
-        if (held <= 1000) return BOOT_STAY;
-    }
-    return BOOT_NONE;
-}
-
-static void boot_button_worker(void *arg)
-{
-    (void)arg;
-    gpio_config_t pin_config = {
-        .pin_bit_mask = 1ULL << BOOT_BUTTON_GPIO,
-        .mode = GPIO_MODE_INPUT,
-        .pull_up_en = GPIO_PULLUP_ENABLE,
-        .pull_down_en = GPIO_PULLDOWN_DISABLE,
-        .intr_type = GPIO_INTR_DISABLE,
-    };
-    ESP_ERROR_CHECK(gpio_config(&pin_config));
-
-    boot_button_t btn = {
-        .level = gpio_get_level(BOOT_BUTTON_GPIO),
-        .changed_ms = esp_timer_get_time() / 1000,
-    };
-    for (;;) {
-        vTaskDelay(pdMS_TO_TICKS(20));
-        boot_action_t action = boot_sample(&btn, gpio_get_level(BOOT_BUTTON_GPIO), esp_timer_get_time() / 1000);
-        if (action == BOOT_WIFI) local_wifi_toggle_radio("BOOT 长按 3 秒");
-        if (action == BOOT_STAY) ble_monitor_toggle_stay();
-    }
-}
-
 static bool apply_radio(bool enabled, const char *source, bool have_ssid)
 {
     esp_err_t err = ESP_OK;
@@ -774,14 +701,10 @@ void local_wifi_start(void)
         sync_ble_scan_locked();
         xSemaphoreGive(mutex);
         ESP_LOGI(TAG, "WIFI_RADIO_OFF source=nvs_boot");
-        event_log_add("wifi", 'I', "板载 Wi-Fi 处于关闭状态（长按 BOOT 3 秒开启）");
+        event_log_add("wifi", 'I', "板载 Wi-Fi 处于关闭状态");
     }
     ESP_ERROR_CHECK(xTaskCreate(station_worker, "wifi_sta", 4096, NULL, 4, NULL) == pdPASS ?
                     ESP_OK : ESP_ERR_NO_MEM);
-    ESP_ERROR_CHECK(xTaskCreate(boot_button_worker, "boot_btn", 2048, NULL, 3, NULL) == pdPASS ?
-                    ESP_OK : ESP_ERR_NO_MEM);
     ESP_LOGI(TAG, "HOTSPOT_READY ssid=%s password=%s", (const char *)config.ap.ssid, (const char *)config.ap.password);
-    ESP_LOGI(TAG, "BOOT_BTN_READY chip=%s gpio=%d wifi_on=%d",
-             CONFIG_IDF_TARGET, (int)BOOT_BUTTON_GPIO, desired_radio ? 1 : 0);
 }
 #endif

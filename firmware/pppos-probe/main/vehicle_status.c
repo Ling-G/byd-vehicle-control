@@ -375,7 +375,7 @@ int vehicle_gateway_request(esp_netif_t *ppp, const char *url, const char *paylo
     int payload_length = payload ? strlen(payload) : 0;
     int64_t t0 = esp_timer_get_time();
     if (err == ESP_OK) err = esp_http_client_open(gw_client, payload_length);
-    if (err == ESP_OK && command && command->automatic.presence_session &&
+    if (err == ESP_OK && command && ble_request_has_guard(&command->automatic) &&
             !ble_monitor_can_submit_auto(&command->automatic, command->action, &gw_last_err)) {
         // TLS and the request headers are ready, but no command bytes have been sent.
         esp_http_client_close(gw_client);

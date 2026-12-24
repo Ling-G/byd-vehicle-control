@@ -11,6 +11,7 @@
 
 #include "ble_monitor.h"
 #include "ble_vehicle.h"
+#include "boot_button.h"
 #include "byd_legacy_table.h"
 #include "byd_ble_dk.h"
 #include "cJSON.h"
@@ -223,11 +224,12 @@ static const char *queue_control(const char *action, const char *source, const b
 bool local_admin_submit_auto_control(const char *action, const ble_auto_request_t *automatic, const char **reject_reason)
 {
     action = vehicle_control_action(action);
-    if (!action) {
+    if (!action || !automatic || !automatic->presence_session || strcmp(action, automatic->lock ? "lock" : "unlock") ||
+        (automatic->boot && automatic->signal_loss)) {
         if (reject_reason) *reject_reason = "invalid_action";
         return false;
     }
-    const char *reason = queue_control(action, "auto", automatic);
+    const char *reason = queue_control(action, automatic->boot ? "boot" : "auto", automatic);
     if (reject_reason) *reject_reason = reason;
     return reason == NULL;
 }
@@ -241,7 +243,7 @@ bool local_admin_take_control(vehicle_command_t *command)
         state.command_state = "routing";
     }
     xSemaphoreGive(state_mutex);
-    if (queued && command->source && strcmp(command->source, "auto") == 0) {
+    if (queued && ble_request_has_guard(&command->automatic)) {
         ble_monitor_on_control_update("routing", "", true);
     }
     return queued;
@@ -252,7 +254,7 @@ void local_admin_control_update(const char *result, const char *reason, bool pen
     byd_legacy_progress_t progress;
     if (!pending) byd_legacy_get_progress(&progress);
     xSemaphoreTake(state_mutex, portMAX_DELAY);
-    bool is_auto = state.command.source && strcmp(state.command.source, "auto") == 0;
+    bool is_auto = ble_request_has_guard(&state.command.automatic);
     state.command_state = result;
     state.command_reason = reason;
     state.command_pending = pending;
@@ -314,13 +316,15 @@ static void add_ble_config(cJSON *ble_json, const ble_monitor_status_t *ble, boo
         cJSON_AddStringToObject(item, "mac", d->mac);
         cJSON_AddStringToObject(item, "name", d->name);
         cJSON_AddBoolToObject(item, "hasIrk", d->has_irk);
+        cJSON_AddBoolToObject(item, "car", d->car);
+        cJSON_AddBoolToObject(item, "visible", d->visible);
+        if (d->car) cJSON_AddBoolToObject(item, "carConnected", d->car_connected);
         cJSON_AddStringToObject(item, "state", d->state == BLE_CROSSING_NEAR ? "NEAR" :
                                 d->state == BLE_CROSSING_FAR ? "FAR" : "UNKNOWN");
-        if (d->visible) cJSON_AddNumberToObject(item, "rssi", d->rssi);
+        if (d->visible && d->rssi != 127) cJSON_AddNumberToObject(item, "rssi", d->rssi);
         else cJSON_AddNullToObject(item, "rssi");
         cJSON_AddNumberToObject(item, "lastSeenMs", (double)d->last_seen_ms);
     }
-    cJSON_AddBoolToObject(ble_json, "microEnabled", cfg->micro_enabled);
     cJSON_AddBoolToObject(ble_json, "autoUnlock", cfg->auto_unlock);
     cJSON_AddBoolToObject(ble_json, "autoUnlockAc", cfg->auto_unlock_ac);
     cJSON_AddBoolToObject(ble_json, "dkAutoPreconnect", cfg->dk_auto_preconnect);
@@ -332,10 +336,16 @@ static void add_ble_config(cJSON *ble_json, const ble_monitor_status_t *ble, boo
     cJSON_AddNumberToObject(ble_json, status_view ? "signalTimeoutSeconds" : "signalTimeout", cfg->signal_timeout_seconds);
     cJSON_AddNumberToObject(ble_json, "nearSamples", cfg->near_samples);
     cJSON_AddNumberToObject(ble_json, "stayMinutes", ble->stay_minutes);
+    cJSON_AddNumberToObject(ble_json, "appearance", ble->appearance);
+#if CONFIG_IDF_TARGET_ESP32S3
+    cJSON_AddNumberToObject(ble_json, "txBrightness", ble->tx_brightness);
+    cJSON_AddNumberToObject(ble_json, "rgbBrightness", ble->rgb_brightness);
+#endif
     cJSON_AddBoolToObject(ble_json, "autoLockPowerOff", cfg->auto_lock_power_off);
     cJSON_AddBoolToObject(ble_json, "autoLockCloseWindows", cfg->auto_lock_close_windows);
     cJSON_AddStringToObject(ble_json, "powerOffCmd", cfg->power_off_cmd == BYD_CMD_POWER_OFF_ALT ? "09" : "08");
     cJSON_AddStringToObject(ble_json, "closeWindowCmd", cfg->close_window_cmd == BYD_CMD_CLOSE_WINDOWS_ALT ? "0B" : "0C");
+    cJSON_AddNumberToObject(ble_json, "lockStepMs", cfg->lock_step_ms);
 }
 
 static void add_ble_vehicle(cJSON *root)
@@ -357,8 +367,6 @@ static void add_ble_vehicle(cJSON *root)
     cJSON_AddNumberToObject(json, "writeFailures", v.write_failures);
     cJSON_AddNumberToObject(json, "frames", v.frames);
     cJSON_AddNumberToObject(json, "ignored", v.ignored);
-    cJSON_AddBoolToObject(json, "microBusy", vehicle_operation_current() == VEHICLE_OP_MICRO);
-    cJSON_AddBoolToObject(json, "microReady", ble_micro_ready(now) && ble_monitor_micro_phone() > 0);
 }
 
 static esp_err_t read_ble_vehicle(httpd_req_t *req)
@@ -460,6 +468,10 @@ static esp_err_t status(httpd_req_t *req)
     cJSON_AddBoolToObject(system, "has4g", false);
 #endif
     cJSON_AddStringToObject(system, "chip", CONFIG_IDF_TARGET);
+    const char *boot_short, *boot_long;
+    boot_button_get(&boot_short, &boot_long);
+    cJSON_AddStringToObject(system, "bootShort", boot_short);
+    cJSON_AddStringToObject(system, "bootLong", boot_long);
     cJSON_AddItemToObject(root, "system", system);
 
     int64_t now_ms = (int64_t)time(NULL) * 1000;
@@ -502,7 +514,7 @@ static esp_err_t status(httpd_req_t *req)
     // Progress and admin state are sampled under separate locks. An old
     // receipt must never appear on a newly queued command.
     if (ble_route && progress.manual_ack && progress.control_started_us == state.control_started_us &&
-            state.command.source && !strcmp(state.command.source, "manual")) {
+            state.command.source && (!strcmp(state.command.source, "manual") || !strcmp(state.command.source, "boot"))) {
         cJSON_AddNumberToObject(control_json, "sentMs", (double)progress.sent_ms);
         cJSON_AddNumberToObject(control_json, "ackMs", (double)progress.ack_ms);
     }
@@ -542,6 +554,7 @@ static esp_err_t status(httpd_req_t *req)
 
     cJSON_AddStringToObject(event_json, "action", ble.last_event.action ? ble.last_event.action : "");
     cJSON_AddStringToObject(event_json, "mode", ble.last_event.mode ? ble.last_event.mode : "");
+    cJSON_AddBoolToObject(event_json, "boot", ble.last_event.boot);
     cJSON_AddNumberToObject(event_json, "rssi", ble.last_event.rssi);
     cJSON_AddNumberToObject(event_json, "at", (double)ble.last_event.at_ms);
     cJSON_AddNumberToObject(event_json, "ageMs", (double)ble.last_event.age_ms);
@@ -761,6 +774,28 @@ static esp_err_t ble_bind(httpd_req_t *req)
     return accepted(req);
 }
 
+// Only changes the role of an already bound slot, so pairing stays untouched.
+static esp_err_t ble_role(httpd_req_t *req)
+{
+    if (local_http_authorize(req, false) == ACCESS_DENIED) return ESP_FAIL;
+    char body[160];
+    size_t len = 0;
+    if (local_http_recv_body(req, body, sizeof(body), &len) != ESP_OK || len != strlen(body))
+        return local_http_reject(req, HTTPD_400_BAD_REQUEST, "Invalid role payload");
+    cJSON *root = cJSON_ParseWithLengthOpts(body, len + 1, NULL, true);
+    const cJSON *mac_item = cJSON_GetObjectItemCaseSensitive(root, "mac");
+    const cJSON *car_item = cJSON_GetObjectItemCaseSensitive(root, "car");
+    const char *mac = cJSON_IsString(mac_item) ? mac_item->valuestring : NULL;
+    const char *reason = NULL;
+    esp_err_t err = mac && cJSON_IsBool(car_item) ?
+                     ble_monitor_set_car_role(mac, cJSON_IsTrue(car_item), &reason) : ESP_ERR_INVALID_ARG;
+    cJSON_Delete(root);
+    if (err == ESP_ERR_INVALID_ARG) return local_http_reject(req, HTTPD_400_BAD_REQUEST, reason ? reason : "Invalid role payload");
+    if (err == ESP_ERR_NO_MEM) return local_http_reject(req, HTTPD_400_BAD_REQUEST, reason ? reason : "车机槽位已满");
+    if (err != ESP_OK) return local_http_error(req, "500 Internal Server Error", reason ? reason : "车机标记保存失败", false);
+    return accepted(req);
+}
+
 static esp_err_t ble_unbind(httpd_req_t *req)
 {
     if (local_http_authorize(req, false) == ACCESS_DENIED) return ESP_FAIL;
@@ -880,6 +915,52 @@ static uint8_t window_code(const cJSON *item)
     return 0;
 }
 
+#if CONFIG_IDF_TARGET_ESP32S3
+static esp_err_t indicator_brightness(httpd_req_t *req)
+{
+    if (local_http_authorize(req, false) == ACCESS_DENIED) return ESP_FAIL;
+    char body[64];
+    size_t len;
+    if (local_http_recv_body(req, body, sizeof(body), &len) != ESP_OK ||
+            len != strlen(body) || strstr(body, "\\u0000")) {
+        return local_http_error(req, "400 Bad Request", "亮度参数无效", true);
+    }
+    cJSON *root = cJSON_ParseWithLengthOpts(body, len + 1, NULL, true);
+    int tx, rgb;
+    bool valid = cJSON_IsObject(root) && cJSON_GetArraySize(root) == 2 &&
+                 json_int(root, "tx", &tx) && json_int(root, "rgb", &rgb);
+    cJSON_Delete(root);
+    esp_err_t err = valid ? ble_monitor_set_brightness(tx, rgb) : ESP_ERR_INVALID_ARG;
+    if (err == ESP_ERR_INVALID_ARG)
+        return local_http_error(req, "400 Bad Request", "亮度须为 0 到 100 之间的整数", false);
+    if (err != ESP_OK)
+        return local_http_error(req, "503 Service Unavailable", "亮度保存失败，请稍后重试", false);
+    return accepted(req);
+}
+#endif
+
+static esp_err_t ble_appearance(httpd_req_t *req)
+{
+    if (local_http_authorize(req, false) == ACCESS_DENIED) return ESP_FAIL;
+    char body[64];
+    size_t len;
+    if (local_http_recv_body(req, body, sizeof(body), &len) != ESP_OK ||
+            len != strlen(body) || strstr(body, "\\u0000")) {
+        return local_http_error(req, "400 Bad Request", "蓝牙标识参数无效", true);
+    }
+    cJSON *root = cJSON_ParseWithLengthOpts(body, len + 1, NULL, true);
+    int appearance;
+    bool valid = cJSON_IsObject(root) && cJSON_GetArraySize(root) == 1 &&
+                 json_int(root, "appearance", &appearance);
+    cJSON_Delete(root);
+    esp_err_t err = valid ? ble_monitor_set_appearance(appearance) : ESP_ERR_INVALID_ARG;
+    if (err == ESP_ERR_INVALID_ARG)
+        return local_http_error(req, "400 Bad Request", "请选择支持的蓝牙标识", false);
+    if (err != ESP_OK)
+        return local_http_error(req, "503 Service Unavailable", "蓝牙标识保存失败，请稍后重试", false);
+    return accepted(req);
+}
+
 static esp_err_t stay_duration(httpd_req_t *req)
 {
     if (local_http_authorize(req, false) == ACCESS_DENIED) return ESP_FAIL;
@@ -921,7 +1002,6 @@ static esp_err_t ble_config(httpd_req_t *req)
 
     cJSON *root = cJSON_ParseWithLengthOpts(body, len + 1, NULL, true);
     const cJSON *auto_unlock = cJSON_GetObjectItemCaseSensitive(root, "autoUnlock");
-    const cJSON *micro = cJSON_GetObjectItemCaseSensitive(root, "microEnabled");
     const cJSON *unlock_ac = cJSON_GetObjectItemCaseSensitive(root, "autoUnlockAc");
     const cJSON *dk_preconnect = cJSON_GetObjectItemCaseSensitive(root, "dkAutoPreconnect");
     const cJSON *auto_lock = cJSON_GetObjectItemCaseSensitive(root, "autoLock");
@@ -940,10 +1020,13 @@ static esp_err_t ble_config(httpd_req_t *req)
     uint8_t code = cmd ? window_code(cmd) : ble.config.close_window_cmd;
     const cJSON *power_item = cJSON_GetObjectItemCaseSensitive(root, "powerOffCmd");
     uint8_t power_cmd = power_item ? power_code(power_item) : ble.config.power_off_cmd;
-    bool parsed = (!micro || cJSON_IsBool(micro)) && power_cmd && code && (!power || cJSON_IsBool(power)) && (!windows || cJSON_IsBool(windows)) &&
+    int lock_step_ms = ble.config.lock_step_ms;
+    bool step_ok = !cJSON_GetObjectItemCaseSensitive(root, "lockStepMs") ||
+                   json_int(root, "lockStepMs", &lock_step_ms);
+    bool parsed = power_cmd && code && (!power || cJSON_IsBool(power)) && (!windows || cJSON_IsBool(windows)) &&
                   cJSON_IsBool(auto_unlock) && cJSON_IsBool(auto_lock) &&
                   (!dk_preconnect || cJSON_IsBool(dk_preconnect)) && (!unlock_ac || cJSON_IsBool(unlock_ac)) &&
-                  cJSON_IsBool(dry_run) && timeout_ok && samples_ok &&
+                  cJSON_IsBool(dry_run) && timeout_ok && samples_ok && step_ok &&
                   json_int(root, "near", &near) &&
                   json_int(root, "far", &far) &&
                   json_int(root, "cooldown", &cooldown);
@@ -953,9 +1036,9 @@ static esp_err_t ble_config(httpd_req_t *req)
         near, far, cooldown, sig_timeout, near_samples,
         dk_preconnect ? cJSON_IsTrue(dk_preconnect) : ble.config.dk_auto_preconnect,
         unlock_ac ? cJSON_IsTrue(unlock_ac) : ble.config.auto_unlock_ac,
-        micro ? cJSON_IsTrue(micro) : ble.config.micro_enabled,
         power ? cJSON_IsTrue(power) : ble.config.auto_lock_power_off, power_cmd,
-        windows ? cJSON_IsTrue(windows) : ble.config.auto_lock_close_windows, code, &error_message) : ESP_ERR_INVALID_ARG;
+        windows ? cJSON_IsTrue(windows) : ble.config.auto_lock_close_windows, code,
+        lock_step_ms, &error_message) : ESP_ERR_INVALID_ARG;
     cJSON_Delete(root);
     if (err == ESP_ERR_INVALID_ARG) return local_http_reject(req, HTTPD_400_BAD_REQUEST, error_message);
     if (err != ESP_OK) return local_http_error(req, "500 Internal Server Error", error_message, false);
@@ -1128,6 +1211,22 @@ static void new_request_id(char id[37])
              bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]);
 }
 
+static const char *control_rejection_message(const char *reason)
+{
+    if (strcmp(reason, "ota_busy") == 0) return "固件升级中，请重启完成后再控车";
+    if (strcmp(reason, "maintenance_busy") == 0) return "设备正在维护，请稍后再控车";
+    if (strcmp(reason, "control_busy") == 0) return "正在处理另一条控车指令";
+    if (strcmp(reason, "pairing_busy") == 0) return "请先结束手机蓝牙配对";
+    if (strcmp(reason, "ble_not_ready") == 0) return "老钥匙蓝牙未就绪，请检查车机 MAC 和凭据";
+#if !CONFIG_QCBY_ENABLE_4G_MODEM
+    return VEHICLE_MODEM_DISABLED_MESSAGE;
+#else
+    if (strcmp(reason, "token_missing") == 0) return "请先配置 4G 访问令牌";
+    if (strcmp(reason, "unauthorized") == 0) return "4G 令牌未通过鉴权";
+    return "4G 未上线，当前没有可用控车通道";
+#endif
+}
+
 static esp_err_t submit_control(httpd_req_t *req)
 {
     if (local_http_authorize(req, false) == ACCESS_DENIED) return ESP_FAIL;
@@ -1143,18 +1242,7 @@ static esp_err_t submit_control(httpd_req_t *req)
         local_http_headers(req);
         httpd_resp_set_status(req, "409 Conflict");
         httpd_resp_set_type(req, "text/plain; charset=utf-8");
-        if (strcmp(reason, "ota_busy") == 0) return httpd_resp_sendstr(req, "固件升级中，请重启完成后再控车");
-        if (strcmp(reason, "maintenance_busy") == 0) return httpd_resp_sendstr(req, "设备正在维护，请稍后再控车");
-        if (strcmp(reason, "control_busy") == 0) return httpd_resp_sendstr(req, "正在处理另一条控车指令");
-        if (strcmp(reason, "pairing_busy") == 0) return httpd_resp_sendstr(req, "请先结束手机蓝牙配对");
-        if (strcmp(reason, "ble_not_ready") == 0) return httpd_resp_sendstr(req, "老钥匙蓝牙未就绪，请检查车机 MAC 和凭据");
-#if !CONFIG_QCBY_ENABLE_4G_MODEM
-        return httpd_resp_sendstr(req, VEHICLE_MODEM_DISABLED_MESSAGE);
-#else
-        if (strcmp(reason, "token_missing") == 0) return httpd_resp_sendstr(req, "请先配置 4G 访问令牌");
-        if (strcmp(reason, "unauthorized") == 0) return httpd_resp_sendstr(req, "4G 令牌未通过鉴权");
-        return httpd_resp_sendstr(req, "4G 未上线，当前没有可用控车通道");
-#endif
+        return httpd_resp_sendstr(req, control_rejection_message(reason));
     }
     return accepted(req);
 }
@@ -1436,6 +1524,30 @@ static esp_err_t update_wifi(httpd_req_t *req)
     return accepted(req);
 }
 
+static esp_err_t update_boot_button(httpd_req_t *req)
+{
+    if (local_http_authorize(req, false) == ACCESS_DENIED) return ESP_FAIL;
+    char body[96];
+    size_t len = 0;
+    if (local_http_recv_body(req, body, sizeof(body), &len) != ESP_OK ||
+            len != strlen(body) || strstr(body, "\\u0000")) {
+        return local_http_error(req, "400 Bad Request", "BOOT 按键参数无效", true);
+    }
+    cJSON *root = cJSON_ParseWithLengthOpts(body, len + 1, NULL, true);
+    esp_err_t err = ESP_ERR_INVALID_ARG;
+    if (cJSON_IsObject(root) && cJSON_GetArraySize(root) == 2) {
+        const char *tap = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(root, "short"));
+        const char *hold = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(root, "long"));
+        err = boot_button_set(tap, hold);
+    }
+    cJSON_Delete(root);
+    if (err == ESP_ERR_INVALID_ARG)
+        return local_http_error(req, "400 Bad Request", "请分别选择短按和长按功能", false);
+    if (err != ESP_OK)
+        return local_http_error(req, "503 Service Unavailable", "按键设置保存失败，请稍后重试", false);
+    return accepted(req);
+}
+
 static esp_err_t update_wifi_radio(httpd_req_t *req)
 {
     if (local_http_authorize(req, false) == ACCESS_DENIED) return ESP_FAIL;
@@ -1473,6 +1585,7 @@ void local_admin_start(void)
     byd_ble_dk_init();
     byd_legacy_ble_init();
     ble_monitor_start();
+    boot_button_start();
     local_http_init();
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.stack_size = 6144;
@@ -1507,9 +1620,15 @@ void local_admin_start(void)
         { .uri = "/api/ble/pair", .method = HTTP_POST, .handler = ble_pair },
         { .uri = "/api/ble/unbind", .method = HTTP_POST, .handler = ble_unbind },
         { .uri = "/api/ble/bind", .method = HTTP_POST, .handler = ble_bind },
+        { .uri = "/api/ble/role", .method = HTTP_POST, .handler = ble_role },
         { .uri = "/api/ble/config", .method = HTTP_GET, .handler = ble_config },
         { .uri = "/api/ble/config", .method = HTTP_POST, .handler = ble_config },
         { .uri = "/api/ble/stay-duration", .method = HTTP_POST, .handler = stay_duration },
+        { .uri = "/api/ble/appearance", .method = HTTP_POST, .handler = ble_appearance },
+#if CONFIG_IDF_TARGET_ESP32S3
+        { .uri = "/api/indicators/brightness", .method = HTTP_POST, .handler = indicator_brightness },
+#endif
+        { .uri = "/api/system/boot", .method = HTTP_POST, .handler = update_boot_button },
         { .uri = "/api/system/ota", .method = HTTP_POST, .handler = local_ota_upload },
         { .uri = "/api/logs", .method = HTTP_GET, .handler = get_logs },
         { .uri = "/api/logs/clear", .method = HTTP_POST, .handler = clear_logs },

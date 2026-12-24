@@ -80,8 +80,23 @@
     #stay-banner{background:var(--warn-bg);color:var(--warn-ink);border:1px solid #e8c991;border-radius:14px;margin-bottom:14px;padding:14px 16px;font-size:14px}
     #stay-banner strong{font-size:17px}
     #stay-left{font-variant-numeric:tabular-nums;font-weight:700}
+    #boot-form label{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--line);font-size:15px;font-weight:650}
+    #boot-form .label{display:block;font-weight:400;margin-top:2px}
+    #boot-form select{max-width:58%;width:180px;min-width:0;font-size:16px;font-weight:500}
+    #boot-plan{display:block;color:var(--ink);margin-top:6px;white-space:pre-line}
+    #boot-warning{margin:10px 0 0}
     #stay-form .duration-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
     #stay-minutes{min-width:0;font-size:16px}
+    #brightness-form label{display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:600;margin-top:14px}
+    #brightness-form output{color:var(--accent);font-variant-numeric:tabular-nums}
+    #brightness-form input[type=range]{display:block;margin:0;height:36px;padding:0;border:0;background:transparent;accent-color:var(--accent);cursor:pointer}
+    .appearance-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:14px 0 10px}
+    .appearance-grid label{position:relative;cursor:pointer}
+    .appearance-grid input{position:absolute;right:11px;top:50%;transform:translateY(-50%);width:15px;height:15px;margin:0;padding:0;accent-color:var(--accent)}
+    .appearance-grid span{display:flex;align-items:center;gap:8px;padding:12px 28px 12px 10px;border:1px solid var(--line);border-radius:11px;background:var(--subtle);font-size:14px;font-weight:600}
+    .appearance-grid svg{width:21px;height:21px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+    .appearance-grid input:checked+span{color:var(--accent);border-color:var(--accent);background:var(--pale)}
+    .appearance-grid input:disabled+span{opacity:.65}
     .unlock-list{list-style:none;margin:12px 0 0;padding:0;font-size:14px;font-variant-numeric:tabular-nums}
     .unlock-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center;border-top:1px solid var(--line);padding:10px 0}
     .unlock-list li:last-child{padding-bottom:0}
@@ -125,7 +140,9 @@
     .lock-extras{margin-left:16px;border-left:2px solid var(--line);padding-bottom:10px}
     .lock-extras .switch-row{font-size:13px;font-weight:500}
     .lock-extras .note{margin:8px 13px 0}
+    #auto-form .switch-list>.note{margin:8px 13px 0}
     .lock-extras select{width:auto;max-width:65%;font-size:13px;padding:7px}
+    .lock-extras input[type=number]{width:6.5em;font-size:16px;padding:7px}
 
     .switch-row:last-child{border-bottom:none}
     .switch-desc{display:block;font-size:12px;font-weight:400;color:var(--muted);margin-top:2px}
@@ -152,6 +169,10 @@
     .ble-list{display:flex;flex-direction:column;gap:8px;margin-top:12px}
     .ble-row{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--subtle);border:1px solid var(--line);border-radius:11px;padding:10px 12px}
     .ble-info{min-width:0;flex:1}
+    #ble-bound-list .ble-row{display:grid;grid-template-columns:minmax(0,1fr) auto;row-gap:0}
+    #ble-bound-list .sm{white-space:nowrap}
+    .car-role{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px;margin:9px 0 0;padding:9px 0 3px;border-top:1px solid var(--line);font-size:14px;font-weight:600;cursor:pointer}
+    .role-hint{grid-column:1/-1;line-height:1.5}
     .ble-title{font-size:14px;font-weight:650;overflow-wrap:anywhere}
     .ble-meta{display:flex;align-items:center;gap:8px;flex:none}
     .ble-dbm{font-size:13px;font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -182,6 +203,7 @@
     code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13px;background:var(--subtle);padding:2px 6px;border-radius:5px;color:var(--ink)}
 
     @media(max-width:600px){
+      .appearance-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
       .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
       .grid-3{grid-template-columns:1fr 1fr}
       .panel{padding:15px}
@@ -217,8 +239,8 @@
   <main class="shell">
     <aside id="stay-banner" hidden aria-label="临时驻留模式">
       <div class="bar"><strong>临时驻留</strong><span id="stay-left"></span></div>
-      <div>自动解锁、锁车、微动及联动已暂停，仍可手动控车。离车前请确认门锁。</div>
-      <div>再次短按 BOOT 可提前退出。</div>
+      <div>自动控车、BOOT 车门操作及联动已暂停，仍可在总览手动控车。离车前请确认门锁。</div>
+      <div id="stay-exit"></div>
     </aside>
     <!-- Tab 1: 总览与控车 -->
     <div id="view-overview" role="tabpanel">
@@ -309,7 +331,7 @@
 
         <div class="ble-hero">
           <p class="ble-name" id="ble-bound-title">已绑定设备（0 / 4）</p>
-          <p class="note">最多绑定 4 台设备。任意一台靠近可触发解锁，全部离开才会触发锁车。锁车触发后，设备返回不会撤销该指令。</p>
+          <p class="note">最多绑定 4 台设备。手机或手表靠近可解锁。设为车机的设备在场时阻止自动锁车和 BOOT 上锁，不能授权解锁。</p>
           <div class="ble-list" id="ble-bound-list"></div>
           <p class="note" id="ble-full" hidden>已满 4 台（需先移除一台再新增）</p>
           <div class="ble-rssi-row">
@@ -359,19 +381,13 @@
         </div>
         <form id="auto-form" action="/" method="post">
           <div class="switch-list">
-            <label class="switch-row" for="micro-enabled">
-              <span>门把手微动开关<span class="switch-desc">已锁时按一下解锁，已解锁时按一下锁车。需已配对手机保持连接，信号达到靠近阈值且不低于 −75 dBm。锁态不明时不执行。</span>
-                <span class="switch-desc" id="micro-status" role="status" hidden></span></span>
-              <input id="micro-enabled" type="checkbox">
-            </label>
-            <p class="note">微动与靠近自动解锁二选一，可搭配远离锁车。微动只操作门锁。若按下后断链，重连确认锁态未变时最多同向补发一次。请等待并确认门锁动作。</p>
             <label class="switch-row" for="auto-unlock">
               <span>靠近自动解锁<span class="switch-desc">每次靠近触发一次，持续在范围内不会因冷却结束再次解锁。</span></span>
               <input id="auto-unlock" type="checkbox">
             </label>
             <div class="lock-extras">
               <label class="switch-row" for="auto-unlock-ac">
-                <span>解锁后自动开空调<span class="switch-desc">靠近时收到蓝牙解锁成功回执就尝试开启。未上报锁态也执行，确认仍锁定时跳过。</span></span>
+                <span>解锁后自动开空调<span class="switch-desc">适用于靠近解锁和 BOOT 解锁。收到蓝牙成功回执后，已确认远离、失联或仍锁定时跳过。没有锁态上报时仍可尝试。</span></span>
                 <input id="auto-unlock-ac" type="checkbox" disabled>
               </label>
             </div>
@@ -380,7 +396,7 @@
               <input id="auto-dk-preconnect" type="checkbox">
             </label>
             <label class="switch-row" for="auto-lock">
-              <span>远离自动锁车<span class="switch-desc">信号弱于等于远离阈值时锁车</span></span>
+              <span>远离自动锁车<span class="switch-desc">手机远离且连续 3 次达到远离阈值时触发。已设为车机的设备在场时暂停锁车。</span></span>
               <input id="auto-lock" type="checkbox">
             </label>
             <div class="lock-extras">
@@ -396,16 +412,15 @@
               <label class="switch-row" for="auto-windows"><span>锁车后自动关车窗（纯蓝牙）</span>
                 <input id="auto-windows" type="checkbox">
               </label>
-              <label class="switch-row" for="window-cmd">关窗指令码
-                <select id="window-cmd">
-                  <option value="0C">0x0C（推荐/老钥匙已实测）</option>
-                  <option value="0B">0x0B（备选）</option>
-                </select>
+              <label class="switch-row" for="auto-lock-step">联动指令间隔（毫秒）
+                <input id="auto-lock-step" type="number" inputmode="numeric" min="0" max="3000" step="100" value="1000" required aria-describedby="auto-lock-step-help">
               </label>
-              <p class="note"><strong style="color:var(--danger);font-weight:700">实测关车窗仅在整车熄火后生效；</strong>若担心离车未熄火，建议同时开启「锁车前自动熄火」（自动按 熄火 → 锁车 → 关车窗 单连接顺序执行）。熄火未确认仍会尝试锁车，仅在收到锁车回执后尝试关窗。回执无法核实实际门锁和车窗状态。</p>
+              <p id="auto-lock-step-help" class="note">自动锁车和 BOOT 上锁共用熄火、关窗设置及各步间隔。默认 1000 毫秒，可设 0～3000 毫秒，每次调整 100 毫秒。</p>
+              <p class="note">自动锁车或 BOOT 上锁返回 0x41 时，连续两次确认仍未锁定才会等待至少 1 秒，复查后最多重试一次。锁态不明时请手动确认。</p>
+              <p class="note"><strong style="color:var(--danger);font-weight:700">实测关车窗仅在整车熄火后生效。</strong>熄火未确认仍会尝试锁车。收到锁车成功回执且未发现锁态不符，才会尝试关窗。请现场确认车窗已关闭。</p>
             </div>
             <label class="switch-row" for="auto-dry-run">
-              <span>仅记录演练（不下发指令）<span class="switch-desc">仅记录拟触发事件与信号，便于现场调阈值</span></span>
+              <span>仅记录演练（不下发指令）<span class="switch-desc">自动感应和 BOOT 车门操作仅记录事件与信号。</span></span>
               <input id="auto-dry-run" type="checkbox">
             </label>
           </div>
@@ -422,7 +437,7 @@
             <div>
               <label class="field-label" for="auto-cooldown">冷却时间 (秒)</label>
               <input id="auto-cooldown" type="number" min="5" max="3600" step="1" value="30" aria-describedby="auto-cooldown-help" required>
-              <small id="auto-cooldown-help">自动解锁和自动锁车共用此间隔。冷却期间离开，需等冷却结束才能自动锁车。手动控车不受影响。</small>
+              <small id="auto-cooldown-help">自动解锁和自动锁车共用此间隔。冷却期间离开，需等冷却结束才能自动锁车。手动控车和 BOOT 按键无需等待，BOOT 门锁指令入队后重新计算冷却。</small>
             </div>
             <div>
               <label class="field-label" for="auto-timeout">信号丢失超时 (秒)</label>
@@ -572,12 +587,46 @@
 
     <!-- Tab 4: 系统设置 -->
     <div id="view-settings" role="tabpanel" hidden>
+      <section class="panel" aria-labelledby="boot-heading">
+        <div class="bar">
+          <h2 id="boot-heading">BOOT 按键</h2>
+          <span class="pill" id="boot-state" data-tone="muted">读取中</span>
+        </div>
+        <form id="boot-form" action="/" method="post">
+          <label for="boot-short">
+            <span>短按<span class="label">1 秒内松开</span></span>
+            <select id="boot-short" disabled>
+              <option value="wifi">开关 Wi-Fi</option>
+              <option value="stay" selected>临时驻车</option>
+              <option value="unlock">解锁车辆</option>
+              <option value="lock">上锁车辆</option>
+            </select>
+          </label>
+          <label for="boot-long">
+            <span>长按<span class="label">按满 3 秒</span></span>
+            <select id="boot-long" disabled>
+              <option value="wifi" selected>开关 Wi-Fi</option>
+              <option value="stay">临时驻车</option>
+              <option value="unlock">解锁车辆</option>
+              <option value="lock">上锁车辆</option>
+            </select>
+          </label>
+          <p class="note">超过 1 秒、不满 3 秒松开无效。长按只触发一次。</p>
+          <p class="note" id="boot-doors" hidden>按键可独立触发。解锁和上锁都需要已配对手机靠近<span id="boot-near" style="white-space:nowrap"></span>，可用最近 4 秒的配对广播或最近 1.5 秒的连接信号。联动沿用「蓝牙 → 自动化设置」。<strong id="boot-plan"></strong></p>
+          <p class="unlock-notice" id="boot-warning" hidden>BOOT 未分配 Wi-Fi。关闭后，请用 USB 配网工具点「重新扫描」开启 Wi-Fi。</p>
+          <div class="actions">
+            <button type="submit" id="boot-save" disabled>保存按键</button>
+            <button type="button" class="secondary" id="boot-reset" disabled>恢复默认</button>
+          </div>
+          <p class="note" id="boot-result" role="status"></p>
+        </form>
+      </section>
       <section class="panel" aria-labelledby="stay-heading">
         <div class="bar">
           <h2 id="stay-heading">临时驻留</h2>
           <span class="pill" id="stay-saved">读取中</span>
         </div>
-        <p class="note">短按 BOOT 暂停自动控车，再次短按可提前退出。驻留期间离车请手动锁车。</p>
+        <p class="note"><span id="stay-help-button"></span>驻留期间离车请手动锁车。</p>
         <form id="stay-form" action="/" method="post">
           <label class="field-label" for="stay-minutes">驻留时长（分钟）</label>
           <div class="duration-row">
@@ -587,6 +636,43 @@
           </div>
           <p class="label" id="stay-help" style="margin-top:6px">默认 30 分钟，可设 1～1440 分钟。下次开启时生效，重启后保留设置。</p>
           <p class="note" id="stay-result" role="status"></p>
+        </form>
+      </section>
+
+      <section class="panel" id="brightness-panel" aria-labelledby="brightness-heading" hidden>
+        <h2 id="brightness-heading">指示灯亮度</h2>
+        <form id="brightness-form" action="/" method="post">
+          <label for="tx-brightness">TX 灯 · Wi-Fi 开启<output id="tx-percent" for="tx-brightness"></output></label>
+          <input type="range" id="tx-brightness" min="0" max="100" step="1" disabled>
+          <label for="rgb-brightness">RGB 灯 · 临时驻留<output id="rgb-percent" for="rgb-brightness"></output></label>
+          <input type="range" id="rgb-brightness" min="0" max="100" step="1" disabled>
+          <p class="label">调到 0% 可关闭对应指示灯，不影响 Wi-Fi 和驻留功能。串口通信时 TX 灯仍可能闪烁。</p>
+          <div class="actions">
+            <button id="brightness-save" type="submit" disabled>保存亮度</button>
+            <span class="label" id="brightness-result" role="status"></span>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel" id="appearance-panel" aria-labelledby="appearance-heading" hidden>
+        <div class="bar">
+          <h2 id="appearance-heading">蓝牙标识</h2>
+          <span class="pill" id="appearance-saved"></span>
+        </div>
+        <form id="appearance-form" action="/" method="post">
+          <div class="appearance-grid" role="radiogroup" aria-label="蓝牙设备类型">
+            <label><input type="radio" name="appearance" value="960" disabled><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 7 12 10-6 5V2l6 5L6 17"/></svg>通用 HID</span></label>
+            <label><input type="radio" name="appearance" value="961" disabled><span><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="1.5" y="5" width="21" height="14" rx="2"/><path d="M5 9h.1M8.5 9h.1M12 9h.1M15.5 9h.1M19 9h.1M5 12h.1M8.5 12h.1M12 12h.1M15.5 12h.1M19 12h.1M8 15h8"/></svg>键盘</span></label>
+            <label><input type="radio" name="appearance" value="962" disabled><span><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v3"/></svg>鼠标</span></label>
+            <label><input type="radio" name="appearance" value="384" disabled><span><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="6.5" y="2" width="11" height="20" rx="3"/><circle cx="12" cy="9" r="2.5"/><path d="M10 15h.1M14 15h.1M10 18h.1M14 18h.1"/></svg>遥控器</span></label>
+            <label><input type="radio" name="appearance" value="576" disabled><span><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="7" r="5"/><path d="m9 8 2-1 5 2 6 6-7 7-6-6-2-5Z"/><circle cx="12" cy="12" r="1"/></svg>钥匙扣</span></label>
+            <label><input type="radio" name="appearance" value="964" disabled><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 5h10c3 0 4 3 5 11 .4 4-3 4-5 1l-2-2H9l-2 2c-2 3-5.4 3-5-1C3 8 4 5 7 5Z"/><path d="M6 10h4M8 8v4M15 11h.1M18 9h.1"/></svg>游戏手柄</span></label>
+          </div>
+          <p class="label">默认使用通用 HID。切换只改变设备类型，保留蓝牙名称和配对。手机可能沿用原图标。</p>
+          <div class="actions">
+            <button id="appearance-save" type="submit" disabled>保存标识</button>
+            <span class="label" id="appearance-result" role="status"></span>
+          </div>
         </form>
       </section>
 
@@ -647,7 +733,7 @@
         <div class="actions">
           <button type="button" id="wifi-radio-off" class="secondary sm">关闭板载 Wi‑Fi（省电 / 蓝牙独占）</button>
         </div>
-        <p class="label" style="margin-top:6px">长按 <strong>BOOT</strong> 满 3 秒可开启或关闭 Wi‑Fi，断电后保留设置。短按可切换临时驻留，重启后退出驻留。</p>
+        <p class="label" id="wifi-boot-help" style="margin-top:6px"></p>
         <p class="note" id="wifi-result" role="status"></p>
       </section>
 
@@ -764,7 +850,9 @@
       ble_ack: '已收到车机回执，实际门锁状态未核实。',
       ble_status_confirmed: '车辆已连续上报目标锁态。',
       ble_status_mismatch: '门锁状态与指令不符，请现场核实。',
+      car_present: '车机仍在场，已暂停自动锁车。',
       signal_changed: '手机信号或监测会话已失效，本次未发送。',
+      boot_phone_required: '未收到原配对手机有效的近距广播或连接信号，本次未发送。',
       config_changed: '钥匙或自动化设置已变更，已取消发送。',
       stay_mode: '临时驻留，已取消本次自动控车。',
       dry_run_recorded: '仅演练记录，未向网关下发指令。',
@@ -818,7 +906,6 @@
       stay_mode: '临时驻留中，继续监测手机信号，失联也不会自动锁车',
       searching: '尚未发现已绑定设备，持续监测中',
       between_thresholds: '处于靠近与远离阈值之间',
-      micro_enabled: '微动开关已开启',
       auto_unlock_off: '靠近自动解锁已关闭',
       auto_lock_off: '远离自动锁车已关闭',
       handled_near: '已进入靠近范围。持续靠近不会重复解锁，请核对最近事件',
@@ -861,7 +948,6 @@
     let configured = false;
     let refreshAvailable = false;
     let carReadAvailable = false, carExpiry = null;
-    let microBusy = false;
 
     let wifiConfigured = false;
     let canControl = false;
@@ -895,6 +981,13 @@
     let bleDevices = [];
     let lastBleConfigKey = '';
     let savedStayMinutes = null;
+    let savedBoot = null;
+    let bootPolicy = {};
+    let bootCloudOnly = false;
+    let brightnessEditing = false;
+    const appearanceOptions = Array.from(byId('appearance-form').querySelectorAll('input'));
+    let savedAppearance = null;
+    let appearanceEditing = false;
     let lastScanState = '';
     let lastScanCount = -1;
 
@@ -905,7 +998,7 @@
       byId('forget').disabled = mutationInProgress || !wifiConfigured;
       byId('token-form').querySelector('button').disabled = mutationInProgress;
       byId('wifi-form').querySelector('button').disabled = mutationInProgress;
-      const locked = mutationInProgress || otaBusy || controlBusy || blePairing || microBusy ||
+      const locked = mutationInProgress || otaBusy || controlBusy || blePairing ||
         Boolean(controlReceipt && Date.now() < controlReceipt.expires);
       byId('unlock').disabled = locked || !canControl;
       byId('lock').disabled = byId('unlock').disabled;
@@ -928,12 +1021,21 @@
         (!blePairing && (locked || legacyBusy || bleFull));
       byId('ble-scan').disabled = mutationInProgress || blePairing || !bleReady || (bleFull && !bleScanning);
       byId('ble-manual-form').querySelector('button').disabled = mutationInProgress || bleFull;
-      byId('ble-bound-list').querySelectorAll('button').forEach(btn => btn.disabled = mutationInProgress);
+      byId('ble-bound-list').querySelectorAll('button,input').forEach(btn => btn.disabled = mutationInProgress);
       byId('ble-list').querySelectorAll('button').forEach(btn => btn.disabled = mutationInProgress || bleFull);
       byId('auto-save').disabled = mutationInProgress;
       byId('stay-minutes').disabled = byId('stay-save').disabled =
         savedStayMinutes === null || mutationInProgress || otaBusy || otaRebooting;
-      byId('wifi-radio-off').disabled = mutationInProgress;
+      const bootLocked = !savedBoot || mutationInProgress || otaBusy || otaRebooting;
+      byId('boot-short').disabled = byId('boot-long').disabled = bootLocked;
+      byId('boot-save').disabled = bootLocked || !bootChanged();
+      byId('boot-reset').disabled = bootLocked || (byId('boot-short').value === 'stay' && byId('boot-long').value === 'wifi');
+      byId('tx-brightness').disabled = byId('rgb-brightness').disabled = byId('brightness-save').disabled =
+        byId('brightness-panel').hidden || mutationInProgress || otaBusy || otaRebooting;
+      const appearanceLocked = !savedAppearance || mutationInProgress || otaBusy || otaRebooting;
+      for (const option of appearanceOptions) option.disabled = appearanceLocked;
+      byId('appearance-save').disabled = appearanceLocked || savedAppearance.checked;
+      byId('wifi-radio-off').disabled = bootLocked;
       byId('ota-file').disabled = locked || legacyBusy;
       byId('ota-upload').disabled = byId('ota-file').disabled || !otaTarget;
     }
@@ -1065,10 +1167,12 @@
         byId('control-result').textContent = '请先核对车辆实际状态。';
         return;
       }
-      const manualBle = control.source === 'manual' && control.channel === 'ble';
+      const manual = control.source === 'manual' || control.source === 'boot';
+      const usesAutomation = control.source === 'auto' || control.source === 'boot';
+      const manualBle = manual && control.channel === 'ble';
       const timed = manualBle && Number.isFinite(control.sentMs) && Number.isFinite(control.ackMs) &&
         control.sentMs >= 0 && control.ackMs >= control.sentMs;
-      if (control.pending && control.source === 'manual' && (manualBle || !control.channel) && control.lastMs < 18000)
+      if (control.pending && manual && (manualBle || !control.channel) && control.lastMs < 18000)
         pollControlSoon();
       const bleVerified = control.channel === 'ble' && control.reason === 'ble_status_confirmed';
       const verified = control.verified === true && !control.pending && (bleVerified ||
@@ -1080,7 +1184,7 @@
       byId('control-state').dataset.tone = state === 'confirmed' || state === 'acknowledged' ? 'ok' :
         ['blocked', 'not_sent', 'unconfirmed', 'unknown'].includes(state) ? 'warn' : 'muted';
       const action = actionLabels[control.action];
-      const prefix = control.source === 'auto' ? '自动 · ' : '';
+      const prefix = control.source === 'auto' ? '自动 · ' : control.source === 'boot' ? 'BOOT · ' : '';
       let detail = controlReasons[control.reason] || '';
       if (action && state === 'confirmed' && bleVerified)
         byId('control-state').textContent = control.action === 'unlock' ? '已解锁' : '已锁定';
@@ -1100,17 +1204,20 @@
       }
       if (control.message) detail = detail ? detail + ' ' + control.message : control.message;
       if (action && !detail) detail = action + ' · ' + (controlStates[state] || '状态未知');
-      if (Number.isInteger(control.rejectCode)) {
+      if (control.rejectCode === 0x41 && state === 'blocked') {
+        detail = (action || '控车') + '被车机拒绝（0x41）。请确认车辆状态。' +
+          (usesAutomation && control.action === 'lock' ? '若连续操作时反复出现，可尝试调大联动指令间隔。' : '');
+      } else if (Number.isInteger(control.rejectCode)) {
         detail += '（拒绝码 0x' + control.rejectCode.toString(16).toUpperCase().padStart(2, '0') + '）';
       }
       byId('control-result').textContent = detail ? prefix + detail : '';
-      if (!control.pending && control.source === 'auto' && control.action === 'unlock') {
+      if (!control.pending && usesAutomation && control.action === 'unlock') {
         const acMessages = {
           acknowledged: '开空调已收到车机回执，运行状态未核实。',
           rejected: '车机拒绝了开空调指令。',
           unknown: '开空调未收到回执，未补发。',
           locked: '车机上报仍然锁定，已跳过开空调。',
-          skipped: '本次未发送开空调指令。'
+          skipped: '本次未发送开空调指令，可在日志中查看原因。'
         };
         byId('control-ac-result').textContent = acMessages[control.autoAcResult] || '';
       }
@@ -1172,6 +1279,84 @@
       return '';
     }
 
+    function renderAppearance(appearance) {
+      savedAppearance = appearanceOptions.find(option => Number(option.value) === appearance);
+      byId('appearance-panel').hidden = !savedAppearance;
+      if (!savedAppearance) return;
+      byId('appearance-saved').textContent = '当前 · ' + savedAppearance.parentElement.textContent.trim();
+      if (!appearanceEditing) savedAppearance.checked = true;
+    }
+
+    function validBrightness(level) {
+      return Number.isInteger(level) && level >= 0 && level <= 100;
+    }
+    function showBrightnessLabels() {
+      for (const lamp of ['tx', 'rgb']) {
+        byId(lamp + '-percent').textContent = byId(lamp + '-brightness').value + '%';
+      }
+    }
+    function renderBrightness(ble) {
+      const available = validBrightness(ble?.txBrightness) && validBrightness(ble?.rgbBrightness);
+      byId('brightness-panel').hidden = !available;
+      if (!available || brightnessEditing) return;
+      byId('tx-brightness').value = String(ble.txBrightness);
+      byId('rgb-brightness').value = String(ble.rgbBrightness);
+      showBrightnessLabels();
+    }
+
+    function bootChanged() {
+      return savedBoot && (savedBoot.short !== byId('boot-short').value || savedBoot.long !== byId('boot-long').value);
+    }
+    function bootGesture(action) {
+      if (savedBoot?.short === action) return savedBoot.long === action ? '短按 BOOT 或长按 3 秒' : '短按 BOOT';
+      return savedBoot?.long === action ? '长按 BOOT 3 秒' : '';
+    }
+    function wifiRecovery() {
+      const gesture = bootGesture('wifi');
+      return gesture ? gesture + '可重新开启。' : '请用 USB 配网工具点「重新扫描」开启 Wi-Fi。';
+    }
+    function showBootChoice() {
+      const values = [byId('boot-short').value, byId('boot-long').value];
+      const changed = bootChanged();
+      byId('boot-state').textContent = !savedBoot ? '未读取' : changed ? '未保存' :
+        savedBoot.short === 'stay' && savedBoot.long === 'wifi' ? '默认设置' : '已保存';
+      byId('boot-state').dataset.tone = !savedBoot ? 'muted' : changed ? 'warn' : 'ok';
+      byId('boot-doors').hidden = !savedBoot || !(values.includes('unlock') || values.includes('lock'));
+      byId('boot-warning').hidden = !savedBoot || values.includes('wifi');
+      const plan = [];
+      if (values.includes('unlock'))
+        plan.push(bootPolicy.autoUnlock && bootPolicy.autoUnlockAc ? '解锁 → 开空调' : '解锁');
+      if (values.includes('lock'))
+        plan.push([bootPolicy.autoLockPowerOff && '熄火', '上锁', bootPolicy.autoLockCloseWindows && '关窗'].filter(Boolean).join(' → '));
+      let preview = plan.map(s => '蓝牙 · ' + s).join('\n');
+      if (bootPolicy.stayRemaining > 0) preview = '临时驻留中，按键控车暂停。';
+      else if (bootPolicy.dryRun) preview = '演练中，按键仅记录，不发指令。';
+      else if (bootPolicy.saved === false) preview = '请先配对手机并保存蓝牙自动化设置。';
+      else if (bootCloudOnly) preview = '当前仅用 4G，只操作门锁。';
+      byId('boot-plan').textContent = preview;
+    }
+    function renderBoot(system) {
+      const tap = system?.bootShort, hold = system?.bootLong;
+      const valid = ['wifi', 'stay', 'unlock', 'lock'];
+      if (!valid.includes(tap) || !valid.includes(hold)) {
+        savedBoot = null;
+        byId('stay-exit').textContent = byId('stay-help-button').textContent = byId('wifi-boot-help').textContent = '';
+        showBootChoice();
+        return;
+      }
+      if (savedBoot?.short === tap && savedBoot.long === hold) return showBootChoice();
+      if (!bootChanged()) {
+        byId('boot-short').value = tap;
+        byId('boot-long').value = hold;
+      }
+      savedBoot = {short:tap, long:hold};
+      const stay = bootGesture('stay');
+      byId('stay-exit').textContent = stay ? stay + '可提前退出。' : '到时自动退出。若要提前退出，请先给 BOOT 分配临时驻车。';
+      byId('stay-help-button').textContent = stay ? stay + '切换临时驻车，暂停或恢复自动控车。' :
+        '如需使用临时驻留，请在上方选择「临时驻车」并保存。';
+      byId('wifi-boot-help').textContent = 'Wi-Fi 开关状态断电后保留。关闭后，' + wifiRecovery();
+      showBootChoice();
+    }
     let stayDeadline = 0;
     function showStayMinutes(minutes) {
       if (minutes === savedStayMinutes) return;
@@ -1189,6 +1374,8 @@
 
     function renderBle(data) {
       const ble = data.ble;
+      renderAppearance(ble?.appearance);
+      renderBrightness(ble);
       const staying = ble?.stayRemaining > 0;
       byId('stay-banner').hidden = !staying;
       stayDeadline = staying ? performance.now() + ble.stayRemaining * 1000 : 0;
@@ -1200,11 +1387,11 @@
       bleScanning = Boolean(ble.scanning);
       blePairing = Boolean(ble.pairing);
       bleKeyName = ble.keyName || '';
-      const prevBound = boundDevices.map(d => d.mac).join();
+      const prevBound = boundDevices.map(d => d.mac + (d.car ? '|car' : '')).join();
       boundDevices = ble.devices || [];
       bleFull = boundDevices.length >= (ble.maxDevices || 4);
       bleBoundAddress = ble.address || '';
-      const autoOn = Boolean(ble.autoUnlock || ble.autoLock || ble.microEnabled);
+      const autoOn = Boolean(ble.autoUnlock || ble.autoLock);
 
       let stateText = '未绑定';
       let stateTone = 'muted';
@@ -1231,7 +1418,9 @@
       byId('quick-ble-pill').textContent = '蓝牙 · ' + stateText;
       byId('quick-ble-pill').dataset.tone = stateTone;
       byId('quick-ble-rssi').textContent = rssiStr;
-      byId('quick-ble-name').textContent = bleBoundAddress ? (ble.name || bleBoundAddress) : '';
+      const carPresent = boundDevices.some(d => d.car && d.visible);
+      byId('quick-ble-name').textContent = carPresent && !Number.isFinite(ble.rssi) ?
+        '车机在场' : (bleBoundAddress ? (ble.name || bleBoundAddress) : '');
 
       byId('ble-bound-title').textContent = '已绑定设备（' + boundDevices.length + ' / ' + (ble.maxDevices || 4) + '）';
       byId('ble-full').hidden = !bleFull;
@@ -1244,7 +1433,7 @@
         info.style.minWidth = '0';
         info.style.overflowWrap = 'anywhere';
         const name = document.createElement('strong');
-        name.textContent = d.name || '未命名设备';
+        name.textContent = d.car && (!d.name || d.name === '已配对手机') ? '车机蓝牙' : (d.name || '未命名设备');
         info.append(name);
         if (d.hasIrk) {
           const tag = document.createElement('span');
@@ -1256,9 +1445,30 @@
         mac.className = 'label';
         mac.textContent = d.mac;
         const signal = document.createElement('div');
-        const position = d.state === 'NEAR' ? '车旁' : d.state === 'FAR' ? '远离' : '确认中';
-        signal.textContent = Number.isFinite(d.rssi) ? position + ' · ' + d.rssi + ' dBm' : '未在附近';
+        const position = d.car ? (d.carConnected ? '车机已连接' : d.visible ? '车机在场' : '车机不在场') :
+          d.state === 'NEAR' ? '车旁' : d.state === 'FAR' ? '远离' : '确认中';
+        signal.textContent = Number.isFinite(d.rssi) ? position + ' · ' + d.rssi + ' dBm' : (d.car ? position : '未在附近');
         info.append(mac, signal);
+        const carRow = document.createElement('label');
+        carRow.className = 'car-role';
+        const carText = document.createElement('span');
+        carText.textContent = '设为车机蓝牙';
+        const carBox = document.createElement('input');
+        carBox.type = 'checkbox';
+        carBox.checked = Boolean(d.car);
+        carBox.disabled = mutationInProgress;
+        carBox.addEventListener('change', async () => {
+          const car = carBox.checked;
+          const ok = await send('/api/ble/role', JSON.stringify({ mac: d.mac, car }),
+            car ? '已设为车机蓝牙。在场时暂停自动锁车。' : '已恢复为普通设备。', 'ble-result');
+          if (!ok) carBox.checked = Boolean(d.car);
+        });
+        carRow.append(carText, carBox);
+        const carHint = document.createElement('div');
+        carHint.className = 'label role-hint';
+        carHint.textContent = d.car ?
+          '车机保持在线时不会自动锁车。信号超时且其他设备均已离开，才按设置锁车。' :
+          '仅勾选车辆中控蓝牙，占用一个绑定名额。';
         const remove = document.createElement('button');
         remove.type = 'button';
         remove.className = 'secondary sm';
@@ -1268,7 +1478,7 @@
           if (window.confirm('确认移除 ' + d.name + '（' + d.mac + '）？'))
             send('/api/ble/unbind', JSON.stringify({ mac: d.mac }), '设备已移除。', 'ble-result');
         });
-        row.append(info, remove);
+        row.append(info, remove, carRow, carHint);
         list.append(row);
       }
       byId('ble-rssi').textContent = rssiStr;
@@ -1285,6 +1495,7 @@
 
       let detail = bleDetailText[ble.detail] || '';
       if (ble.detail === 'cooldown') detail = '操作冷却中，还需 ' + (ble.cooldown || 0) + ' 秒';
+      if (carPresent && ble.autoLock && !staying) detail = '车机在场，已暂停自动锁车。' + detail;
       byId('ble-detail').textContent = detail;
 
       const pairBtn = byId('ble-pair');
@@ -1315,7 +1526,7 @@
       const evEl = byId('ble-last-event');
       if (ev.action) {
         const label = actionLabels[ev.action] || ev.action;
-        const mode = ev.mode === 'dry_run' ? '演练拟触发' : '自动触发';
+        const mode = ev.mode === 'dry_run' ? (ev.boot ? 'BOOT 演练' : '演练拟触发') : (ev.boot ? 'BOOT 按键' : '自动触发');
         const stateLabel = ev.reason === 'ble_ack' ? controlStates.acknowledged : controlStates[ev.state] || ev.state || '';
         const reasonLabel = controlReasons[ev.reason] || '';
         const when = formatEventTime(ev);
@@ -1344,12 +1555,11 @@
       byId('auto-mode').dataset.tone = staying ? 'warn' : !autoOn ? 'muted' : ble.dryRun ? 'warn' : 'ok';
 
       byId('dk-preconnect-row').hidden = activeKey !== 'dk';
-      const configKey = [Boolean(bleBoundAddress), ble.microEnabled, ble.autoUnlock, ble.autoUnlockAc, ble.dkAutoPreconnect, ble.autoLock, ble.dryRun,
-        ble.autoLockPowerOff, ble.powerOffCmd, ble.autoLockCloseWindows, ble.closeWindowCmd,
+      const configKey = [Boolean(bleBoundAddress), ble.autoUnlock, ble.autoUnlockAc, ble.dkAutoPreconnect, ble.autoLock, ble.dryRun,
+        ble.autoLockPowerOff, ble.powerOffCmd, ble.autoLockCloseWindows, ble.lockStepMs,
         ble.near, ble.far, ble.cooldownSeconds, ble.signalTimeoutSeconds, ble.nearSamples].join('|');
       if (configKey !== lastBleConfigKey) {
         lastBleConfigKey = configKey;
-        byId('micro-enabled').checked = Boolean(ble.microEnabled);
         byId('auto-unlock').checked = Boolean(ble.autoUnlock);
         byId('auto-unlock-ac').checked = Boolean(ble.autoUnlock && ble.autoUnlockAc);
         byId('auto-dk-preconnect').checked = Boolean(ble.dkAutoPreconnect);
@@ -1357,7 +1567,7 @@
         byId('auto-power').checked = Boolean(ble.autoLockPowerOff);
         byId('auto-windows').checked = Boolean(ble.autoLockCloseWindows);
         byId('power-cmd').value = ble.powerOffCmd === '09' ? '09' : '08';
-        byId('window-cmd').value = ble.closeWindowCmd === '0B' ? '0B' : '0C';
+        byId('auto-lock-step').value = String(ble.lockStepMs ?? 1000);
         byId('auto-dry-run').checked = Boolean(ble.dryRun);
         byId('auto-near').value = String(ble.near ?? -85);
         byId('auto-far').value = String(ble.far ?? -90);
@@ -1366,7 +1576,7 @@
         byId('auto-near-samples').value = String(ble.nearSamples ?? 1);
       }
 
-      if (prevBound !== boundDevices.map(d => d.mac).join()) renderBleDevices();
+      if (prevBound !== boundDevices.map(d => d.mac + (d.car ? '|car' : '')).join()) renderBleDevices();
       if (bleScanning || wasScanning || ble.scanState !== lastScanState || count !== lastScanCount) {
         lastScanState = ble.scanState || '';
         lastScanCount = count;
@@ -1383,13 +1593,6 @@
         active === 'legacy' && data.legacy?.ready && data.legacy?.mode !== 'cloud_only';
       const opening = ['pending', 'connecting'].includes(v.readState);
       carReadAvailable = !!(data.bleVehicle && ready && !opening && v.readState !== 'listening');
-      microBusy = !!v.microBusy;
-      const microStatus = byId('micro-status');
-      microStatus.hidden = !data.ble?.microEnabled;
-      microStatus.textContent = microBusy ? '正在处理按键，请等待门锁核验' :
-        data.ble?.stayRemaining > 0 ? '临时驻留中，微动已暂停' :
-        data.ble?.dryRun ? '演练模式已暂停微动控车' : !ready ? '请先启用可用的蓝牙钥匙' :
-        v.microReady ? '已就绪，可按门把手开关' : '等待已配对手机靠近、按键松开和车机上报锁态';
       const same = !!ready && active === v.keyFamily && !opening;
       const age = same && Number.isFinite(v.lastRxAgeMs) ? v.lastRxAgeMs : null;
       const fresh = age !== null && age >= 0 && age <= 5000 && v.readState !== 'failed';
@@ -1422,6 +1625,11 @@
 
     function render(data) {
       renderCar(data);
+      bootPolicy = data.ble || {};
+      bootCloudOnly = data.system?.has4g !== false && (data.activeKey || data.keyFamily) !== 'dk' &&
+        data.legacy?.mode === 'cloud_only';
+      renderBoot(data.system);
+      byId('boot-near').textContent = Number.isInteger(data.ble?.near) ? '（≥ ' + data.ble.near + ' dBm）' : '';
       const has4g = data.system?.has4g !== false;
       const chip = data.system?.chip === 'esp32s3' ? 'ESP32-S3' : 'ESP32-C3';
       byId('board-model').textContent = chip + (has4g ? ' + ML307A' : ' 纯蓝牙') +
@@ -1513,6 +1721,7 @@
     // Decode on display so historical entries work too, without truncating the 112-byte board log.
     const logReasons = new Map(Object.entries({
       ...controlReasons,
+      car_present: '车机仍在场，已暂停自动锁车。',
       signal_changed: '手机信号或监测会话已失效。',
       near_sample_pending: '复核时未收到新的达标手机信号。',
       ble_auth_timeout: '车机鉴权超时。',
@@ -1536,6 +1745,10 @@
         return action + ' · ' + label + (reason && code !== 'ble_ctrl_rejected' ? '。' + reason : '');
       }
       if (entry.level !== 'W' && entry.level !== 'E') return '';
+      if (msg === '跳过自动开空调 (signal_changed)')
+        return '开空调前的手机信号或靠近会话检查未通过，未发送空调指令。';
+      if (/^(?:E5_cmd |自动测试 |(?:自动|实测|BOOT) \w+ |ble_ctrl_rejected\().*\b(?:status=41|code=0x41)\b/.test(msg))
+        return '车机拒绝执行（0x41）。请检查车辆状态，连续操作时可适当增加联动指令间隔。';
       if (msg.startsWith('preconn link lost')) return '车机蓝牙预连接已断开。';
       const preconn = /^preconn failed (\w+)/.exec(msg);
       if (preconn) return '车机预连接失败。' + (logReasons.get(preconn[1]) || '');
@@ -1544,7 +1757,7 @@
         if (stage) return (dkLogStages.get(stage[1]) || '新钥匙通信') + '异常。';
       }
       if (entry.tag === 'ctrl' && msg.startsWith('TX=')) return '车机回执与发送的指令不匹配。';
-      if (/^(自动测试 |(?:自动|实测) \w+ ).*\bstatus=(?!01\b)[\dA-F]{2}\b/.test(msg))
+      if (/^(自动测试 |(?:自动|实测|BOOT) \w+ ).*\bstatus=(?!01\b)[\dA-F]{2}\b/.test(msg))
         return '车机拒绝执行该动作。';
       if (/解锁 \[ble\] 门锁核验 · 已锁定/.test(msg)) return '解锁后，车机仍上报已锁定。';
       if (/锁车 \[ble\] 门锁核验 · 已解锁/.test(msg)) return '锁车后，车机仍上报已解锁。';
@@ -2111,21 +2324,12 @@
         byId('ble-manual-name').value = '';
       }
     });
-    byId('micro-enabled').addEventListener('change', () => {
-      if (byId('micro-enabled').checked) {
-        byId('auto-unlock').checked = false;
-        byId('auto-unlock-ac').checked = false;
-      }
-      updateButtons();
-    });
     byId('auto-unlock').addEventListener('change', () => {
-      if (byId('auto-unlock').checked) byId('micro-enabled').checked = false;
       if (!byId('auto-unlock').checked) byId('auto-unlock-ac').checked = false;
       updateButtons();
     });
     byId('auto-form').addEventListener('submit', event => {
       event.preventDefault();
-      const microEnabled = byId('micro-enabled').checked;
       const autoUnlock = Boolean(byId('auto-unlock').checked);
       const autoUnlockAc = autoUnlock && byId('auto-unlock-ac').checked;
       const dkAutoPreconnect = Boolean(byId('auto-dk-preconnect').checked);
@@ -2136,11 +2340,17 @@
       const cooldown = Number.parseInt(byId('auto-cooldown').value, 10);
       const signalTimeout = Number.parseInt(byId('auto-timeout').value, 10);
       const nearSamples = Number.parseInt(byId('auto-near-samples').value, 10);
-      if (microEnabled && !boundDevices.some(d => d.hasIrk)) {
-        byId('auto-result').textContent = '请先通过蓝牙配对手机，固定地址绑定不能启用微动开关。';
+      const gapInput = byId('auto-lock-step').value.trim();
+      const lockStepMs = Number(gapInput);
+      if (!gapInput || !Number.isInteger(lockStepMs) || lockStepMs < 0 || lockStepMs > 3000 || lockStepMs % 100 !== 0) {
+        byId('auto-result').textContent = '联动指令间隔须为 0～3000 毫秒，按 100 毫秒递增。';
         return;
       }
-      if ((microEnabled || autoUnlock || autoLock) && !bleBoundAddress) {
+      if (autoUnlock && boundDevices.length && boundDevices.every(d => d.car)) {
+        byId('auto-result').textContent = '只有车机时无法靠近解锁，请先绑定手机。';
+        return;
+      }
+      if ((autoUnlock || autoLock) && !bleBoundAddress) {
         byId('auto-result').textContent = '请先绑定手机、手表或固定 MAC 设备。';
         return;
       }
@@ -2160,15 +2370,77 @@
         byId('auto-result').textContent = '靠近解锁确认包数须在 1 到 3 之间。';
         return;
       }
-      const note = (microEnabled || autoUnlock || autoLock) && dryRun
+      const note = (autoUnlock || autoLock) && dryRun
         ? '自动化设置已保存（当前为演练模式，仅记录不下发指令）。'
         : autoUnlockAc ? '已保存，靠近自动解锁后将尝试开空调。' : '自动化设置已保存。';
       const autoLockPowerOff = byId('auto-power').checked;
       const autoLockCloseWindows = byId('auto-windows').checked;
       const powerOffCmd = byId('power-cmd').value;
-      const closeWindowCmd = byId('window-cmd').value;
-      send('/api/ble/config', JSON.stringify({ microEnabled, autoUnlock, autoUnlockAc, autoLock, dryRun, near, far, cooldown, signalTimeout,
-        nearSamples, dkAutoPreconnect, autoLockPowerOff, powerOffCmd, autoLockCloseWindows, closeWindowCmd }), note, 'auto-result');
+      send('/api/ble/config', JSON.stringify({ autoUnlock, autoUnlockAc, autoLock, dryRun, near, far, cooldown, signalTimeout,
+        nearSamples, dkAutoPreconnect, autoLockPowerOff, powerOffCmd, autoLockCloseWindows, lockStepMs }), note, 'auto-result');
+    });
+    for (const lamp of ['tx', 'rgb']) {
+      byId(lamp + '-brightness').addEventListener('input', () => {
+        brightnessEditing = true;
+        showBrightnessLabels();
+        byId('brightness-result').textContent = '';
+      });
+    }
+    byId('appearance-form').addEventListener('change', () => {
+      appearanceEditing = !savedAppearance?.checked;
+      byId('appearance-result').textContent = '';
+      updateButtons();
+    });
+    byId('appearance-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      if (byId('appearance-save').disabled) return;
+      const selected = appearanceOptions.find(option => option.checked);
+      if (!selected) return;
+      const appearance = Number(selected.value);
+      if (await send('/api/ble/appearance', JSON.stringify({appearance}),
+                     '已保存，下次广播使用新标识。', 'appearance-result')) {
+        appearanceEditing = false;
+        renderAppearance(appearance);
+        updateButtons();
+        await update(true);
+      }
+    });
+    byId('brightness-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      if (byId('brightness-save').disabled) return;
+      const tx = Number(byId('tx-brightness').value);
+      const rgb = Number(byId('rgb-brightness').value);
+      if (!validBrightness(tx) || !validBrightness(rgb)) {
+        byId('brightness-result').textContent = '亮度须为 0 到 100 之间的整数。';
+        return;
+      }
+      if (await send('/api/indicators/brightness', JSON.stringify({tx, rgb}),
+                     '亮度已保存，重启后保留。', 'brightness-result')) {
+        brightnessEditing = false;
+        await update(true);
+      }
+    });
+    function editBoot() {
+      byId('boot-result').textContent = '';
+      showBootChoice();
+      updateButtons();
+    }
+    for (const press of ['short', 'long']) byId('boot-' + press).addEventListener('change', editBoot);
+    byId('boot-reset').addEventListener('click', () => {
+      byId('boot-short').value = 'stay';
+      byId('boot-long').value = 'wifi';
+      editBoot();
+      if (bootChanged()) byId('boot-result').textContent = '已选默认按法，点击「保存按键」后生效。';
+    });
+    byId('boot-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      if (byId('boot-save').disabled) return;
+      const short = byId('boot-short').value, long = byId('boot-long').value;
+      if (await send('/api/system/boot', JSON.stringify({short, long}), '按键已保存，重启后保留。', 'boot-result')) {
+        renderBoot({bootShort:short, bootLong:long});
+        updateButtons();
+        await update(true);
+      }
     });
     byId('stay-minutes').addEventListener('input', () => { byId('stay-result').textContent = ''; });
     byId('stay-form').addEventListener('submit', async event => {
@@ -2204,8 +2476,9 @@
     });
     byId('forget').addEventListener('click', () => send('/api/wifi', '', '已提交忘记网络请求。', 'wifi-result'));
     byId('wifi-radio-off').addEventListener('click', () => {
-      if (!window.confirm('确认关闭板载 Wi‑Fi？关闭后热点与管理页会断开，长按 BOOT 3 秒可重新开启。')) return;
-      send('/api/wifi/radio', 'off', '板载 Wi‑Fi 即将关闭，长按 BOOT 3 秒可重新开启。', 'wifi-result');
+      const recovery = wifiRecovery();
+      if (!window.confirm('确认关闭板载 Wi‑Fi？关闭后热点与管理页会断开。' + recovery)) return;
+      send('/api/wifi/radio', 'off', '板载 Wi‑Fi 即将关闭。' + recovery, 'wifi-result');
     });
     byId('log-filter-all').addEventListener('click', () => setLogFilter('all'));
     byId('log-filter-err').addEventListener('click', () => setLogFilter('err'));
@@ -2280,7 +2553,7 @@
     setInterval(() => {
       renderStayTime();
       alternate = !alternate;
-      if (alternate || microBusy) update();
+      if (alternate) update();
       if (alternate && activeTab === 'logs') refreshLogs();
     }, 1000);
   </script>

@@ -350,8 +350,7 @@ static bool pause_handshake(unsigned ms, int64_t deadline)
 }
 
 byd_ble_result_t byd_ble_dk_authenticate(const byd_dk_key_t *key, byd_dk_session_t *session,
-                                        byd_dk_exchange_fn exchange, int64_t deadline, byd_dk_result_t *out,
-                                        bool fast_resume)
+                                        byd_dk_exchange_fn exchange, int64_t deadline, byd_dk_result_t *out)
 {
     uint8_t frame[20], reply[16], key_state = 0, crc_ok = 0, auth = 0;
     int rc;
@@ -372,7 +371,7 @@ byd_ble_result_t byd_ble_dk_authenticate(const byd_dk_key_t *key, byd_dk_session
     started = now_ms();
     rc = BLE_HS_ETIMEOUT;
     bool nonce_reply = false;
-    if (pause_handshake(fast_resume ? 120 : 200, deadline)) {
+    if (pause_handshake(200, deadline)) {
         byd_dk_exchange_frame(session, key->key_slot, frame);
         rc = exchange(frame, sizeof(frame), 0x2a, reply, 5000, deadline);
         nonce_reply = !rc && byd_dk_parse_exchange(session, reply, sizeof(reply), &key_state, &crc_ok);
@@ -394,7 +393,7 @@ byd_ble_result_t byd_ble_dk_authenticate(const byd_dk_key_t *key, byd_dk_session
     started = now_ms();
     rc = BLE_HS_ETIMEOUT;
     bool auth_reply = false;
-    if (pause_handshake(fast_resume ? 100 : 180, deadline)) {
+    if (pause_handshake(180, deadline)) {
         rc = BLE_HS_EAPP;
         if (byd_dk_derive(session, key->dk_bytes, key->dk_len) && byd_dk_auth_frame(session, frame)) {
             rc = exchange(frame, sizeof(frame), 0x2b, reply, 5000, deadline);

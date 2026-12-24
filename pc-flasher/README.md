@@ -1,11 +1,11 @@
-# QCBY ESP32 刷机与配网助手 v2.4.2
+# QCBY ESP32 刷机与配网助手 v2.4.3
 
 在 Windows 10/11 x64 上双击 `dist/QCBY-ESP32-Flasher.exe`，默认浏览器会打开本机向导。只需复制这一个 EXE，无需安装 Python、ESP-IDF 或额外手机助手。使用时保持助手窗口打开。
 
 ## 连接准备
 
 - 系统要求：仅支持 **Windows 10 / 11（64 位）**；Windows 7 缺少 Python 3.13 所需系统组件（`api-ms-win-core-path-l1-1-0.dll`），若仅有旧电脑请改用安卓手机 OTG 助手（`vehicle-control.apk`），已刷过固件的板子可直接网页 OTA 升级。
-- 使用 USB 数据线。C3/S3 原生 USB Serial/JTAG 通常免驱。CH340、CP2102 转串口可能需要对应驱动。v2.4.2 双口固件同时支持原生 USB 与连接 UART0 的 CH340/CP2102/FTDI 转串口配网，刷完无需换线。
+- 使用 USB 数据线。C3/S3 原生 USB Serial/JTAG 通常免驱。CH340、CP2102 转串口可能需要对应驱动。v2.4.3 双口固件同时支持原生 USB 与连接 UART0 的 CH340/CP2102/FTDI 转串口配网，刷完无需换线。
 - 首次运行若 SmartScreen 提示未知发布者，请先核实文件来源。确认可信后可在「更多信息」中选择「仍要运行」。
 - 扫码需要联网，写入时电脑应能访问开发板。请使用可信网络，避免访客网络的设备隔离。
 

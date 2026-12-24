@@ -69,28 +69,30 @@ static const char *action_label(const char *action)
 static bool auto_valid(const vehicle_command_t *command, const char **reason)
 {
     const ble_auto_request_t *request = &command->automatic;
-    if (!request->presence_session && !request->signal_loss) return true;
+    if (!ble_request_has_guard(request)) return true;
     return ble_monitor_can_submit_auto(request, command->action, reason);
 }
 
 static void report_result(const vehicle_command_t *command, const char *channel,
                           const char *state, const char *reason)
 {
-    const char *source = command->automatic.presence_session ? "自动" : "手动";
+    const char *source = command->automatic.boot ? "BOOT " :
+                         command->automatic.presence_session ? "自动" : "手动";
     char level = strcmp(state, "confirmed") == 0 ? 'I' : 'W';
     bool ack_only = !strcmp(state, "acknowledged");
-    if (!strcmp(channel, "ble") && (ack_only || !strcmp(state, "confirmed") || !strcmp(state, "unconfirmed"))) {
+    bool ble_receipt = !strcmp(channel, "ble") && (ack_only || !strcmp(state, "confirmed") || !strcmp(state, "unconfirmed"));
+    if (ble_receipt) {
         byd_legacy_progress_t progress;
         byd_legacy_get_progress(&progress);
         bool wanted_unlock = strcmp(command->action, "unlock") == 0;
         bool unlocked = !strcmp(state, "confirmed") ? wanted_unlock : !wanted_unlock;
         const char *detail = ack_only ? "收到回执，门锁未核实" :
                              unlocked ? "门锁核验 · 已解锁" : "门锁核验 · 已锁定";
-        if (progress.manual_ack && !command->automatic.presence_session) {
+        if (progress.manual_ack && (!command->automatic.presence_session || command->automatic.boot)) {
             // Keep all three milestones in the same 96-byte persistent record.
             event_log_add_critical("ctrl", ack_only ? 'I' : level,
-                                   "手动%s [ble] %s %s 发送%" PRId64 "ms 回执%" PRId64 "ms 总计%" PRId64 "ms",
-                                   action_label(command->action), ack_only ? "门锁未核实" : detail,
+                                   "%s%s [ble] %s %s 发送%" PRId64 "ms 回执%" PRId64 "ms 总计%" PRId64 "ms",
+                                   source, action_label(command->action), ack_only ? "门锁未核实" : detail,
                                    progress.preconn_hit ? "预连" : "新连", progress.sent_ms, progress.ack_ms,
                                    esp_timer_get_time() / 1000 - progress.control_started_us / 1000);
         } else if (ack_only) {
@@ -101,12 +103,22 @@ static void report_result(const vehicle_command_t *command, const char *channel,
         } else {
             event_log_add_critical("ctrl", level, "%s%s [ble] %s", source, action_label(command->action), detail);
         }
+    } else if (command->automatic.boot && reason && !strcmp(reason, "boot_phone_required")) {
+        event_log_add_critical("ctrl", 'W', "BOOT %s未发送，原手机信号已过期或不再靠近", action_label(command->action));
     } else if (strcmp(channel, "ble") == 0) {
         // The executor has already persisted the error details.
         event_log_add("ctrl", level, "%s%s [ble] %s (%s)", source, action_label(command->action), state, reason);
     } else {
         event_log_add_critical("ctrl", level, "%s%s [%s] %s (%s)", source, action_label(command->action),
                                channel[0] ? channel : "-", state, reason && reason[0] ? reason : "-");
+    }
+    // The BLE executor logs the follow-up only after an unlock receipt.
+    if (!ble_receipt && command->automatic.presence_session && command->automatic.auto_unlock_ac &&
+        !strcmp(command->action, "unlock")) {
+        const char *detail = !strcmp(channel, "cloud") || !strcmp(channel, "cloud_fallback") ? "4G 解锁不联动蓝牙空调" :
+                             !strcmp(state, "blocked") ? "车机拒绝解锁" :
+                             !strcmp(state, "unknown") ? "未收到解锁回执" : "本次未发送蓝牙解锁指令";
+        event_log_add("ctrl", 'W', "%s自动开空调已跳过 · %s", command->automatic.boot ? "BOOT " : "", detail);
     }
     local_admin_control_update(state, reason, false);
 }
@@ -155,7 +167,7 @@ static void route(const vehicle_command_t *command)
         local_admin_control_channel(channel, byd_key_family_name(family));
         local_admin_control_update("ble_running", "", true);
         uint8_t reject_code = 0;
-        const ble_auto_request_t *automatic = command->automatic.presence_session ? &command->automatic : NULL;
+        const ble_auto_request_t *automatic = ble_request_has_guard(&command->automatic) ? &command->automatic : NULL;
         const uint8_t cmd = action->unlock ? BYD_CMD_UNLOCK : BYD_CMD_LOCK;
         bool sequence = automatic && cmd == BYD_CMD_LOCK &&
                         (automatic->power_cmd || automatic->window_cmd);
@@ -377,7 +389,8 @@ bool vehicle_control_service(esp_netif_t *ppp)
         tracking.active = true;
         tracking.transport_failures = 0;
         tracking.deadline = now + COMMAND_DEADLINE_US;
-        const char *src = (tracking.command.source && strcmp(tracking.command.source, "auto") == 0) ? "自动" : "手动";
+        const char *src = tracking.command.automatic.boot ? "BOOT " :
+                          (tracking.command.source && strcmp(tracking.command.source, "auto") == 0) ? "自动" : "手动";
         const char *act = strcmp(tracking.command.action, "unlock") == 0 ? "解锁" : "锁车";
         event_log_add("ctrl", 'I', "提交%s%s指令 (id=%.8s)", src, act, tracking.command.id);
         char payload[90];

@@ -22,7 +22,7 @@ else:
     DEPENDENCY_ERROR = None
 
 
-VERSION = "2.4.2"
+VERSION = "2.4.3"
 LAN_USER = "admin"
 STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),

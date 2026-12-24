@@ -57,7 +57,7 @@ typedef struct {
     const char *last_error;
     const char *auto_ac_result; // Optional follow-up, separate from the door result.
     int64_t last_ms;
-    // Manual door commands only. Both milestones are relative to admission to the queue.
+    // Web and BOOT door commands. Both milestones are relative to admission to the queue.
     int64_t control_started_us, sent_ms, ack_ms;
     bool manual_ack;
     bool busy;

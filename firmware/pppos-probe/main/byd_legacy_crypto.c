@@ -114,9 +114,8 @@ void byd_build_pwd_frame(const uint8_t pwd14[14], const uint8_t seed[16], uint8_
     seal_frame(out, seed);
 }
 
-bool byd_legacy_subscribe_status(const uint8_t seed[16], uint8_t type, uint8_t out[20])
+static bool make_status_request(const uint8_t seed[16], uint8_t type, uint8_t out[20])
 {
-    if (type != CAR_PRIMARY && type != CAR_AUX && type != CAR_LOCK) return false;
     out[2] = 0xd2;
     out[3] = 1;
     out[4] = 4;
@@ -125,6 +124,12 @@ bool byd_legacy_subscribe_status(const uint8_t seed[16], uint8_t type, uint8_t o
     memset(out + 7, 0xff, 10);
     seal_frame(out, seed);
     return true;
+}
+
+bool byd_legacy_subscribe_status(const uint8_t seed[16], uint8_t type, uint8_t out[20])
+{
+    if (type != CAR_LOCK) return false;
+    return make_status_request(seed, type, out);
 }
 
 void byd_build_ctrl_frame(uint8_t cmd, uint16_t counter, const uint8_t uid11[11],

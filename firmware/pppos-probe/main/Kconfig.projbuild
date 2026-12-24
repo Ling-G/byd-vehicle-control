@@ -15,6 +15,14 @@ menu "QCBY board application"
         default 0 if IDF_TARGET_ESP32S3
         default 0
 
+    config QCBY_S3_RGB_GPIO38
+        bool "S3 onboard WS2812 on GPIO38 instead of GPIO48"
+        depends on IDF_TARGET_ESP32S3
+        default n
+        help
+            Select GPIO38 for DevKitC-1 v1.1 or boards with that wiring.
+            The default uses GPIO48. Never drive both data pins.
+
     config QCBY_GATEWAY_URL
         string "Gateway HTTPS base URL"
         default "https://gateway.example.com/byd"

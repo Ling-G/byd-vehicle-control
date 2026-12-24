@@ -20,6 +20,9 @@
 #include "mbedtls/platform_util.h"
 #include "soc/uart_pins.h"
 #include "usb_provision.h"
+#if CONFIG_IDF_TARGET_ESP32S3
+#include "s3_indicators.h"
+#endif
 #include "vehicle_status.h"
 
 #define RESPONSE_PREFIX "QCBY_RESP "
@@ -133,7 +136,11 @@ static void send_json(provision_port_t port, const char *prefix, cJSON *json, si
         memcpy(line, prefix, prefix_len);
         size_t len = strlen(line);
         line[len] = '\n';
-        if (port == PORT_UART0 && uart_ready) {
+        if (port == PORT_UART0 && uart_ready
+#if CONFIG_IDF_TARGET_ESP32S3
+            && s3_indicators_prepare_uart_reply()
+#endif
+        ) {
             (void)uart_write_bytes(UART_NUM_0, line, len + 1);
         } else if (port == PORT_USB) {
             (void)write(STDOUT_FILENO, line, len + 1);
@@ -365,6 +372,9 @@ static void handle_line(provision_port_t port, char *line, bool invalid)
 
 static void feed_input(provision_port_t port, command_input_t *input, const unsigned char *bytes, int count)
 {
+#if CONFIG_IDF_TARGET_ESP32S3
+    if (count > 0) s3_indicators_serial_activity();
+#endif
     for (int i = 0; i < count; ++i) {
         unsigned char byte = bytes[i];
         if (byte == '\r') continue;
@@ -399,6 +409,9 @@ static void console_worker(void *arg)
     unsigned char bytes[COMMAND_BUFFER_SIZE];
     uart_ready = start_uart0();
     if (!uart_ready) ESP_LOGW("provision", "UART0 unavailable, keeping native USB active");
+#if CONFIG_IDF_TARGET_ESP32S3
+    s3_indicators_init();
+#endif
     for (;;) {
         local_wifi_expire_usb();
         dispatch_results();
@@ -414,6 +427,9 @@ static void console_worker(void *arg)
             count = uart_read_bytes(UART_NUM_0, bytes, sizeof(bytes), 0);
             feed_input(PORT_UART0, &uart, bytes, count);
         }
+#if CONFIG_IDF_TARGET_ESP32S3
+        s3_indicators_poll(uart_ready, scan_owner != PORT_NONE || join_owner != PORT_NONE);
+#endif
         mbedtls_platform_zeroize(bytes, sizeof(bytes));
     }
 }

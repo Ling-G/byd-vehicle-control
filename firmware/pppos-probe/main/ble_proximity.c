@@ -10,6 +10,7 @@ void ble_automation_config_defaults(ble_automation_config_t *config)
     memset(config, 0, sizeof(*config));
     config->power_off_cmd = 0x08;
     config->close_window_cmd = 0x0c;
+    config->lock_step_ms = BLE_LOCK_STEP_DEFAULT_MS;
     config->near = BLE_DEFAULT_NEAR;
     config->far = BLE_DEFAULT_FAR;
     config->cooldown_seconds = BLE_DEFAULT_COOLDOWN_SEC;
@@ -19,7 +20,7 @@ void ble_automation_config_defaults(ble_automation_config_t *config)
 
 bool ble_automation_enabled(const ble_automation_config_t *config)
 {
-    return config->auto_unlock || config->auto_lock || config->micro_enabled;
+    return config->auto_unlock || config->auto_lock;
 }
 
 bool ble_normalize_address(const char *input, char output[BLE_ADDR_STR_LEN + 1])
@@ -154,7 +155,6 @@ bool ble_config_bind_paired(ble_automation_config_t *config, const char *address
     if (changed || normalized[0] == '\0') {
         config->auto_unlock = false;
         config->auto_unlock_ac = false;
-        config->micro_enabled = false;
         config->auto_lock = false;
     }
     return true;
@@ -292,7 +292,9 @@ void ble_presence_observe(ble_presence_t *p, const ble_automation_config_t *cfg,
     p->visible = true;
     p->last_seen_ms = p->timeout_base_ms = now;
     p->rssi = rssi;
+    bool was_near = p->logic.stable == BLE_CROSSING_NEAR;
     ble_proximity_observe(&p->logic, rssi, now);
+    if (!was_near && p->logic.stable == BLE_CROSSING_NEAR) ++p->near_visit;
 }
 
 bool ble_any_near(const ble_presence_t *phones, unsigned count)
