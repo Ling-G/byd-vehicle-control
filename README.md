@@ -110,6 +110,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\pc-flasher\build_exe.ps1
 | [lejw0925/byd-China](https://github.com/lejw0925/byd-China) | 据 [byd-android 的第三方声明](https://github.com/fm1223/byd-android/blob/master/THIRD_PARTY_NOTICES.md)，其中国区协议和 WBSK 实现参考了该项目的 `pybyd_china` 模块。 |
 | [CodeWithQingZ/byd-ble-key](https://github.com/CodeWithQingZ/byd-ble-key) | 固件参考其蓝牙门锁状态解析思路，独立实现了[门锁核验](firmware/pppos-probe/README.md#门锁核验)。 |
 
+感谢 [@kfzx3427](https://github.com/kfzx3427) 在 [PR #6](https://github.com/Ling-G/byd-vehicle-control/pull/6) 中贡献的「车机蓝牙角色」方案，已整合至 `v2.4.3` 正式版。
+
 固件基于 [ESP-IDF](https://github.com/espressif/esp-idf) 开发。Windows 助手使用 [esptool](https://github.com/espressif/esptool) 刷写固件，并使用 [Unicorn](https://github.com/unicorn-engine/unicorn) 运行扫码授权所需的 ARM64 代码。Android 助手使用 [esp-flasher-stub](https://github.com/espressif/esp-flasher-stub/releases/tag/v1.0.0) 的刷写程序，详见[许可说明](app/src/main/assets/esptool-stubs/README.md)。
 
 本项目由作者主导设计与实车验证，并借助 **Google Antigravity / Gemini**、**OpenAI GPT / Codex** 与 **DeepSeek** 协作完成代码开发、调试与文档编写。
