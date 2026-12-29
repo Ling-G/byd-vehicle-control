@@ -33,7 +33,10 @@ typedef struct {
 
 typedef struct {
     char mac[BLE_ADDR_STR_LEN + 1], name[BLE_NAME_MAX_LEN + 1];
-    bool has_irk, visible, car, car_connected;
+    bool has_irk, visible, car, car_connected, connected, irk_only;
+    const char *signal_source;
+    uint32_t irk_hits, max_irk_gap_ms;
+    int64_t last_irk_age_ms, sample_age_ms;
     ble_crossing_t state;
     int rssi;
     int64_t last_seen_ms;
@@ -42,6 +45,7 @@ typedef struct {
 typedef struct {
     bool ready;
     unsigned bound_count;
+    uint8_t phone_links, car_links, phone_limit, car_limit;
     ble_device_status_t devices[BLE_MAX_BOUND_DEVICES];
     bool scanning;
     const char *scan_state;
@@ -76,7 +80,9 @@ esp_err_t ble_monitor_set_brightness(int tx, int rgb);
 #endif
 void ble_monitor_toggle_stay(const char *gesture);
 void ble_monitor_submit_boot(bool lock, const char *gesture);
+esp_err_t ble_monitor_set_irk_only(const char *mac, bool irk_only, const char **error_message);
 esp_err_t ble_monitor_set_car_role(const char *mac, bool car, const char **error_message);
+esp_err_t ble_monitor_rename(const char *mac, const char *name, const char **error_message);
 esp_err_t ble_monitor_set_appearance(int appearance);
 esp_err_t ble_monitor_set_stay_minutes(int minutes);
 void ble_monitor_get_status(ble_monitor_status_t *out);

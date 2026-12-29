@@ -304,6 +304,10 @@ static void add_ble_config(cJSON *ble_json, const ble_monitor_status_t *ble, boo
     cJSON_AddBoolToObject(ble_json, "bound", ble->bound_count != 0);
     cJSON_AddNumberToObject(ble_json, "boundCount", ble->bound_count);
     cJSON_AddNumberToObject(ble_json, "maxDevices", BLE_MAX_BOUND_DEVICES);
+    cJSON_AddNumberToObject(ble_json, "phoneLinks", ble->phone_links);
+    cJSON_AddNumberToObject(ble_json, "phoneLimit", ble->phone_limit);
+    cJSON_AddNumberToObject(ble_json, "carLinks", ble->car_links);
+    cJSON_AddNumberToObject(ble_json, "carLimit", ble->car_limit);
     cJSON_AddStringToObject(ble_json, "address", cfg->address);
     cJSON_AddStringToObject(ble_json, "name", cfg->name);
     cJSON_AddBoolToObject(ble_json, "hasIrk", cfg->has_irk);
@@ -318,6 +322,13 @@ static void add_ble_config(cJSON *ble_json, const ble_monitor_status_t *ble, boo
         cJSON_AddBoolToObject(item, "hasIrk", d->has_irk);
         cJSON_AddBoolToObject(item, "car", d->car);
         cJSON_AddBoolToObject(item, "visible", d->visible);
+        cJSON_AddBoolToObject(item, "connected", d->connected);
+        cJSON_AddStringToObject(item, "mode", d->irk_only ? "irk_only" : "hybrid");
+        cJSON_AddStringToObject(item, "signalSource", d->signal_source ? d->signal_source : "");
+        cJSON_AddNumberToObject(item, "sampleAgeMs", (double)d->sample_age_ms);
+        cJSON_AddNumberToObject(item, "irkHits", d->irk_hits);
+        cJSON_AddNumberToObject(item, "lastIrkAgeMs", (double)d->last_irk_age_ms);
+        cJSON_AddNumberToObject(item, "maxIrkGapMs", d->max_irk_gap_ms);
         if (d->car) cJSON_AddBoolToObject(item, "carConnected", d->car_connected);
         cJSON_AddStringToObject(item, "state", d->state == BLE_CROSSING_NEAR ? "NEAR" :
                                 d->state == BLE_CROSSING_FAR ? "FAR" : "UNKNOWN");
@@ -449,6 +460,7 @@ static esp_err_t status(httpd_req_t *req)
     cJSON_AddNumberToObject(wifi_json, "reason", wifi.reason);
     cJSON_AddBoolToObject(wifi_json, "saved", wifi.saved);
     cJSON_AddBoolToObject(wifi_json, "enabled", wifi.radio_on);
+    cJSON_AddBoolToObject(wifi_json, "autoOnPowerUp", wifi.auto_on_power_up);
     cJSON_AddStringToObject(wifi_json, "ip", lan_ip);
     if (access == ACCESS_HOTSPOT) cJSON_AddStringToObject(wifi_json, "lanCode", local_wifi_lan_code());
 
@@ -775,6 +787,53 @@ static esp_err_t ble_bind(httpd_req_t *req)
 }
 
 // Only changes the role of an already bound slot, so pairing stays untouched.
+static esp_err_t ble_device_mode(httpd_req_t *req)
+{
+    if (local_http_authorize(req, false) == ACCESS_DENIED) return ESP_FAIL;
+    char body[160];
+    size_t len = 0;
+    if (local_http_recv_body(req, body, sizeof(body), &len) != ESP_OK || len != strlen(body) ||
+        strstr(body, "\\u0000"))
+        return local_http_reject(req, HTTPD_400_BAD_REQUEST, "感应模式请求无效");
+    cJSON *root = cJSON_ParseWithLengthOpts(body, len + 1, NULL, true);
+    const cJSON *mac = cJSON_GetObjectItemCaseSensitive(root, "mac");
+    const cJSON *mode = cJSON_GetObjectItemCaseSensitive(root, "mode");
+    const char *reason = NULL;
+    esp_err_t err = ESP_ERR_INVALID_ARG;
+    if (cJSON_IsObject(root) && cJSON_GetArraySize(root) == 2 && cJSON_IsString(mac) && cJSON_IsString(mode) &&
+        (!strcmp(mode->valuestring, "hybrid") || !strcmp(mode->valuestring, "irk_only")))
+        err = ble_monitor_set_irk_only(mac->valuestring, !strcmp(mode->valuestring, "irk_only"), &reason);
+    cJSON_Delete(root);
+    if (err == ESP_ERR_INVALID_ARG)
+        return local_http_reject(req, HTTPD_400_BAD_REQUEST, reason ? reason : "设备或感应模式无效");
+    if (err != ESP_OK)
+        return local_http_error(req, "500 Internal Server Error", reason ? reason : "感应模式保存失败", false);
+    return accepted(req);
+}
+
+static esp_err_t ble_rename(httpd_req_t *req)
+{
+    if (local_http_authorize(req, false) == ACCESS_DENIED) return ESP_FAIL;
+    char body[256];
+    size_t len = 0;
+    if (local_http_recv_body(req, body, sizeof(body), &len) != ESP_OK || len != strlen(body) ||
+        strstr(body, "\\u0000"))
+        return local_http_reject(req, HTTPD_400_BAD_REQUEST, "改名请求无效");
+    cJSON *root = cJSON_ParseWithLengthOpts(body, len + 1, NULL, true);
+    const cJSON *mac = cJSON_GetObjectItemCaseSensitive(root, "mac");
+    const cJSON *name = cJSON_GetObjectItemCaseSensitive(root, "name");
+    const char *reason = NULL;
+    esp_err_t err = ESP_ERR_INVALID_ARG;
+    if (cJSON_IsObject(root) && cJSON_GetArraySize(root) == 2 && cJSON_IsString(mac) && cJSON_IsString(name))
+        err = ble_monitor_rename(mac->valuestring, name->valuestring, &reason);
+    cJSON_Delete(root);
+    if (err == ESP_ERR_INVALID_ARG)
+        return local_http_reject(req, HTTPD_400_BAD_REQUEST, reason ? reason : "设备或名称无效");
+    if (err != ESP_OK)
+        return local_http_error(req, "500 Internal Server Error", reason ? reason : "设备名称保存失败", false);
+    return accepted(req);
+}
+
 static esp_err_t ble_role(httpd_req_t *req)
 {
     if (local_http_authorize(req, false) == ACCESS_DENIED) return ESP_FAIL;
@@ -1548,7 +1607,7 @@ static esp_err_t update_boot_button(httpd_req_t *req)
     return accepted(req);
 }
 
-static esp_err_t update_wifi_radio(httpd_req_t *req)
+static esp_err_t update_wifi_switch(httpd_req_t *req, bool power_up_setting)
 {
     if (local_http_authorize(req, false) == ACCESS_DENIED) return ESP_FAIL;
     char body[16];
@@ -1564,10 +1623,26 @@ static esp_err_t update_wifi_radio(httpd_req_t *req)
     else if (strcmp(body, "off") == 0) next = false;
     else return local_http_reject(req, HTTPD_400_BAD_REQUEST, "Expected on or off");
 
+    if (power_up_setting) {
+        if (local_wifi_set_auto_on_power_up(next) != ESP_OK)
+            return local_http_error(req, "503 Service Unavailable", "Wi-Fi 上电设置保存失败，请重试。", false);
+        return accepted(req);
+    }
+
     esp_err_t resp = accepted(req);
     if (!next) vTaskDelay(pdMS_TO_TICKS(120));
     local_wifi_set_radio(next, "管理页");
     return resp;
+}
+
+static esp_err_t update_wifi_radio(httpd_req_t *req)
+{
+    return update_wifi_switch(req, false);
+}
+
+static esp_err_t update_wifi_power_up(httpd_req_t *req)
+{
+    return update_wifi_switch(req, true);
 }
 
 void local_admin_start(void)
@@ -1612,6 +1687,7 @@ void local_admin_start(void)
         { .uri = "/api/key-family", .method = HTTP_POST, .handler = dk_settings_post },
         { .uri = "/api/wifi", .method = HTTP_POST, .handler = update_wifi },
         { .uri = "/api/wifi/radio", .method = HTTP_POST, .handler = update_wifi_radio },
+        { .uri = "/api/wifi/power-up", .method = HTTP_POST, .handler = update_wifi_power_up },
         { .uri = "/api/ble/test-unlock", .method = HTTP_POST, .handler = ble_test_unlock },
         { .uri = "/api/ble/apply-unlock-profile", .method = HTTP_POST, .handler = apply_unlock_profile },
         { .uri = "/api/ble/vehicle", .method = HTTP_POST, .handler = read_ble_vehicle },
@@ -1620,6 +1696,8 @@ void local_admin_start(void)
         { .uri = "/api/ble/pair", .method = HTTP_POST, .handler = ble_pair },
         { .uri = "/api/ble/unbind", .method = HTTP_POST, .handler = ble_unbind },
         { .uri = "/api/ble/bind", .method = HTTP_POST, .handler = ble_bind },
+        { .uri = "/api/ble/device-mode", .method = HTTP_POST, .handler = ble_device_mode },
+        { .uri = "/api/ble/rename", .method = HTTP_POST, .handler = ble_rename },
         { .uri = "/api/ble/role", .method = HTTP_POST, .handler = ble_role },
         { .uri = "/api/ble/config", .method = HTTP_GET, .handler = ble_config },
         { .uri = "/api/ble/config", .method = HTTP_POST, .handler = ble_config },

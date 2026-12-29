@@ -11,6 +11,7 @@
 #include "esp_log.h"
 #include "esp_mac.h"
 #include "esp_random.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
@@ -403,6 +404,30 @@ static void connect_station(const local_wifi_settings_t *settings)
     xSemaphoreGive(mutex);
 }
 
+// The power-up policy is independent of the last successfully applied radio state.
+static bool load_radio_settings(esp_reset_reason_t reset)
+{
+    uint8_t saved = 0;
+    view.auto_on_power_up = have_storage && nvs_get_u8(nvs, "wifi_auto_on", &saved) == ESP_OK && saved == 1;
+    bool was_on = !have_storage || nvs_get_u8(nvs, "wifi_on", &saved) != ESP_OK || saved != 0;
+    desired_radio = was_on || (view.auto_on_power_up && reset == ESP_RST_POWERON);
+    return desired_radio && !was_on;
+}
+
+esp_err_t local_wifi_set_auto_on_power_up(bool enabled)
+{
+    if (!mutex || !have_storage) return ESP_ERR_INVALID_STATE;
+    xSemaphoreTake(mutex, portMAX_DELAY);
+    esp_err_t err = ESP_OK;
+    if (view.auto_on_power_up != enabled) {
+        err = nvs_set_u8(nvs, "wifi_auto_on", enabled ? 1 : 0);
+        if (err == ESP_OK) err = nvs_commit(nvs);
+        if (err == ESP_OK) view.auto_on_power_up = enabled;
+    }
+    xSemaphoreGive(mutex);
+    return err;
+}
+
 static void persist_radio_state(bool enabled)
 {
     if (!have_storage) return;
@@ -672,12 +697,7 @@ void local_wifi_start(void)
     ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_LOST_IP, interface_event, NULL));
 
     ap_config = config;
-    uint8_t saved_radio = 1;
-    if (have_storage && nvs_get_u8(nvs, "wifi_on", &saved_radio) == ESP_OK) {
-        desired_radio = (saved_radio != 0);
-    } else {
-        desired_radio = true;
-    }
+    bool auto_start = load_radio_settings(esp_reset_reason());
 
     wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
     init.nvs_enable = 0;
@@ -693,6 +713,11 @@ void local_wifi_start(void)
         view.radio_on = true;
         sync_ble_scan_locked();
         xSemaphoreGive(mutex);
+        if (auto_start) {
+            // An OTA or soft reboot should retain the newly applied state.
+            persist_radio_state(true);
+            event_log_add("wifi", 'I', "重新上电，已自动开启板载 Wi-Fi");
+        }
     } else {
         xSemaphoreTake(mutex, portMAX_DELAY);
         applied_radio = false;

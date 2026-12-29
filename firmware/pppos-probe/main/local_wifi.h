@@ -17,6 +17,7 @@ typedef struct {
     esp_netif_ip_info_t station;
     bool saved;
     bool radio_on;
+    bool auto_on_power_up;
     unsigned reason;
 } local_wifi_status_t;
 
@@ -30,5 +31,6 @@ bool local_wifi_valid(const local_wifi_settings_t *settings);
 const char *local_wifi_lan_code(void);
 const char *local_wifi_ap_ssid(void);
 const char *local_wifi_ap_password(void);
+esp_err_t local_wifi_set_auto_on_power_up(bool enabled);
 void local_wifi_set_radio(bool enabled, const char *source);
 bool local_wifi_toggle_radio(const char *source);

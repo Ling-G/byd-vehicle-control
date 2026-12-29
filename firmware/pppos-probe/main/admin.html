@@ -7,207 +7,341 @@
   <style>
     :root{
       color-scheme:light;
-      --bg:#f2f5f3;
+      --bg:#f3f6fa;
       --surface:#ffffff;
-      --subtle:#f6f9f7;
-      --ink:#132528;
-      --muted:#5c7073;
-      --line:#dfe7e2;
-      --accent:#14634d;
-      --accent-hover:#0f4f3d;
-      --pale:#e1f2eb;
-      --warn-bg:#fdf1dc;
-      --warn-ink:#875112;
-      --muted-bg:#e8efec;
-      --muted-ink:#49615b;
-      --danger:#b23a32;
-      --shadow:0 1px 2px rgba(17,37,35,.05),0 6px 18px rgba(17,37,35,.04);
+      --subtle:#f6f9fc;
+      --ink:#0f172a;
+      --muted:#64748b;
+      --line:#e5ebf3;
+      --accent:#2563eb;
+      --accent-hover:#1d4ed8;
+      --pale:#ebf3ff;
+      --accent-line:#cfe0ff;
+      --warn-bg:#fff7e6;
+      --warn-ink:#a15c07;
+      --warn-line:#f6dfb2;
+      --muted-bg:#eef2f7;
+      --muted-ink:#475569;
+      --danger:#dc2626;
+      --danger-soft:#fef2f2;
+      --danger-line:#fecaca;
+      --shadow:0 2px 10px rgba(15,23,42,.04),0 1px 2px rgba(15,23,42,.03);
     }
-    *{box-sizing:border-box}
+    *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
     [hidden]{display:none!important}
-    body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-    .shell{width:min(100% - 24px,760px);margin:auto}
+    body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+    .shell{width:min(100% - 24px,720px);margin:auto}
 
-    /* Compact Header */
-    header{background:linear-gradient(135deg,#132d2a 0%,#1a413a 100%);color:#fff;padding:18px 0 16px}
-    .hdr{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-    .brand{display:flex;flex-direction:column;gap:2px}
-    h1{margin:0;font-size:21px;font-weight:700;letter-spacing:-.02em}
-    .brand p{margin:0;font-size:12px;color:#b2cfc5}
-    .hdr-pills{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    /* Clean Light Top Bar (No Top-Left Icon) */
+    header{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.92);backdrop-filter:blur(12px);border-bottom:1px solid var(--line);padding:10px 0}
+    .hdr{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .brand{display:flex;flex-direction:column;gap:2px;min-width:0}
+    h1{margin:0;font-size:16.5px;font-weight:750;letter-spacing:-.02em;color:var(--ink);line-height:1.2}
+    .brand p{margin:0;font-size:11.5px;color:var(--muted)}
+    .hdr-pills{display:flex;align-items:center;gap:6px;flex:none}
+    header .pill{padding:4px 10px;font-size:11.5px}
+    header .pill::before{content:"";width:6px;height:6px;border-radius:999px;background:currentColor;flex:none}
 
-    /* Segmented Tabs */
-    .tabs-wrap{position:sticky;top:0;z-index:10;background:rgba(242,245,243,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:10px 0}
-    .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;background:#e4ece8;padding:4px;border-radius:12px}
-    .tab{border:none;background:transparent;color:var(--muted-ink);font:inherit;font-size:14px;font-weight:600;padding:8px 6px;border-radius:9px;cursor:pointer;transition:background .15s,color .15s,box-shadow .15s}
+    /* Floating Bottom Navigation Bar */
+    .tabs-wrap{position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(255,255,255,.94);backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:6px 0 calc(8px + env(safe-area-inset-bottom))}
+    .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+    .tab{border:none;background:transparent;color:var(--muted);font:inherit;font-size:11px;font-weight:650;padding:6px 4px;border-radius:11px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;transition:background .15s,color .15s}
+    .tab svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;flex:none}
     .tabs .tab:hover{background:var(--subtle);color:var(--accent)}
-    .tabs .tab[aria-selected=true]{background:var(--accent);color:#fff;box-shadow:0 1px 3px rgba(17,37,35,.1)}
+    .tabs .tab[aria-selected=true]{background:var(--pale);color:var(--accent)}
     .tab:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 
-    main{padding:16px 0 36px}
-    .panel{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:14px;box-shadow:var(--shadow)}
-    .bar{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
-    h2{margin:0;font-size:17px;font-weight:700;letter-spacing:-.01em}
-    h3{margin:0;font-size:14px;font-weight:650;color:var(--muted)}
+    main{padding:12px 0 calc(84px + env(safe-area-inset-bottom))}
+    .sec-label{font-size:11.5px;font-weight:700;letter-spacing:.02em;color:var(--muted);margin:14px 4px 7px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+    .sec-label:first-child{margin-top:2px}
+    .panel{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:12px;box-shadow:var(--shadow)}
+    .hero-panel{background:linear-gradient(160deg,#ffffff 0%,#f1f6ff 100%)}
+    .bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+    h2{margin:0;font-size:14.5px;font-weight:700;letter-spacing:-.01em;color:var(--ink)}
+    h3{margin:0;font-size:13.5px;font-weight:650;color:var(--muted)}
     p{margin:0}
-    .label{color:var(--muted);font-size:13px;line-height:1.45}
+    .label{color:var(--muted);font-size:11.5px;line-height:1.45}
+    small{display:block;color:var(--muted);font-size:11.5px;line-height:1.45;margin-top:4px}
 
     /* Pills */
-    .pill{display:inline-flex;align-items:center;gap:5px;border-radius:999px;background:var(--pale);color:var(--accent);padding:4px 10px;font-size:12px;font-weight:650;white-space:nowrap}
+    .pill{display:inline-flex;align-items:center;gap:5px;border-radius:999px;background:var(--pale);color:var(--accent);padding:3px 9px;font-size:11px;font-weight:650;white-space:nowrap}
     .pill[data-tone=muted]{background:var(--muted-bg);color:var(--muted-ink)}
     .pill[data-tone=warn]{background:var(--warn-bg);color:var(--warn-ink)}
-    header .pill{background:rgba(255,255,255,.16);color:#e6f6f0}
-    header .pill[data-tone=ok]{background:#1f7a5e;color:#fff}
-    header .pill[data-tone=warn]{background:#9f6218;color:#fff}
 
-    /* Overview & Metrics */
-    .status-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0}
-    .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0;padding:0}
-    .metric{min-width:0;background:var(--subtle);border:1px solid #edf2ef;border-radius:11px;padding:10px 11px}
-    .metric dt{font-size:12px;color:var(--muted);margin-bottom:3px}
-    .metric dd{margin:0;font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-    #car-lock{font-size:22px;font-weight:700;letter-spacing:.02em}
+    /* Overview Hero, Lock, Receipt & Shortcuts */
+    .lock-stage{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:11px}
+    .lock-left{display:flex;align-items:center;gap:11px;min-width:0}
+    .lock-orb{width:44px;height:44px;border-radius:14px;background:var(--pale);color:var(--accent);border:1px solid var(--accent-line);display:grid;place-items:center;flex:none;transition:background .18s,color .18s,border-color .18s}
+    .lock-orb[data-tone=warn]{background:var(--warn-bg);color:var(--warn-ink);border-color:var(--warn-line)}
+    .lock-orb[data-tone=muted]{background:var(--muted-bg);color:var(--muted-ink);border-color:var(--line)}
+    .lock-orb svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+    #car-lock{font-size:19.5px;font-weight:800;letter-spacing:-.01em;line-height:1.2}
     #car-lock[data-tone=ok]{color:var(--accent)}
     #car-lock[data-tone=warn]{color:var(--warn-ink)}
     #car-lock[data-tone=muted]{color:var(--muted)}
-    #car-telemetry details{font-size:13px;margin-top:12px;color:var(--muted)}
-    #car-telemetry summary{font-size:13px;cursor:pointer}
+    .quick-strip{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:var(--subtle);border:1px solid var(--line);border-radius:13px;padding:8px 11px;margin:0 0 12px}
+    .quick-info{display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-width:0}
+    .quick-rssi{font-weight:750;color:var(--accent);font-variant-numeric:tabular-nums;font-size:13px}
+    #goto-ble{border:0;background:transparent;color:var(--muted);padding:2px 6px;font-size:13px;font-weight:700}
+    #goto-ble:hover{background:var(--pale);color:var(--accent)}
+    .receipt-box{margin-top:11px;padding:9px 12px;border-radius:12px;background:var(--subtle);border:1px solid var(--line);transition:background .18s,border-color .18s}
+    .receipt-box[data-tone=ok]{background:var(--pale);border-color:var(--accent-line);color:var(--accent)}
+    .receipt-box[data-tone=warn]{background:var(--warn-bg);border-color:var(--warn-line);color:var(--warn-ink)}
+    .receipt-box[data-tone=ok] .pill[data-tone=ok]{background:var(--surface)}
+    .receipt-box[data-tone=warn] .pill[data-tone=warn]{background:rgba(255,255,255,.82)}
+    .receipt-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+    .receipt-box .note{margin-top:5px;color:inherit;opacity:.92}
+    .receipt-box #control-channel{margin-top:0;font-size:11px;opacity:.78;text-align:right}
+    .shortcut-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+    .shortcut-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 13px;box-shadow:var(--shadow);cursor:pointer;text-align:left;width:100%;color:var(--ink);font-weight:400;transition:border-color .15s,background .15s}
+    .shortcut-card:hover:not(:disabled){border-color:var(--accent-line);background:var(--subtle);color:var(--ink)}
+    .shortcut-val{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:5px;font-size:14px;font-weight:700}
+    .shortcut-val .pill{max-width:56%;overflow:hidden;text-overflow:ellipsis}
+    .status-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0}
+    .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0;padding:0}
+    .metric{min-width:0;background:var(--subtle);border:1px solid var(--line);border-radius:12px;padding:10px 11px}
+    .metric dt{font-size:11px;color:var(--muted);margin-bottom:3px}
+    .metric dd{margin:0;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:var(--ink)}
+    .fold-inline{margin-top:11px;border-top:1px solid var(--line);padding-top:9px}
+    .fold-inline>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:600;color:var(--muted);cursor:pointer}
+    .fold-inline>summary::-webkit-details-marker{display:none}
+    .settings-divider{border-top:1px solid var(--line);margin-top:14px;padding-top:14px}
+
+    /* Fold Panel (Collapsible Diagnostic & Key Cards) */
+    details.fold-panel{padding:0;margin-top:0;border-top:none}
+    details.fold-panel>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:15px 16px;cursor:pointer;font-weight:700;color:var(--ink)}
+    details.fold-panel>summary::-webkit-details-marker{display:none}
+    details.fold-panel>summary .fold-caret{color:var(--muted);font-size:12px;font-weight:600;transition:transform .18s;flex:none}
+    details.fold-panel[open]>summary .fold-caret{transform:rotate(180deg)}
+    .fold-body{padding:0 16px 16px;border-top:1px solid var(--line)}
+    .fold-body>*:first-child{margin-top:12px}
+
     /* Action Buttons */
-    .actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}
-    .door-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
-    #unlock-current{margin-top:4px;word-break:keep-all;text-wrap:balance}
-    .unlock-notice{margin:12px 0;padding:9px 12px;background:var(--warn-bg);color:var(--warn-ink);border-radius:10px;font-size:13px}
-    #stay-banner{background:var(--warn-bg);color:var(--warn-ink);border:1px solid #e8c991;border-radius:14px;margin-bottom:14px;padding:14px 16px;font-size:14px}
-    #stay-banner strong{font-size:17px}
-    #stay-left{font-variant-numeric:tabular-nums;font-weight:700}
-    #boot-form label{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--line);font-size:15px;font-weight:650}
-    #boot-form .label{display:block;font-weight:400;margin-top:2px}
-    #boot-form select{max-width:58%;width:180px;min-width:0;font-size:16px;font-weight:500}
-    #boot-plan{display:block;color:var(--ink);margin-top:6px;white-space:pre-line}
-    #boot-warning{margin:10px 0 0}
-    #stay-form .duration-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
-    #stay-minutes{min-width:0;font-size:16px}
-    #brightness-form label{display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:600;margin-top:14px}
-    #brightness-form output{color:var(--accent);font-variant-numeric:tabular-nums}
-    #brightness-form input[type=range]{display:block;margin:0;height:36px;padding:0;border:0;background:transparent;accent-color:var(--accent);cursor:pointer}
-    .appearance-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:14px 0 10px}
+    .actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}
+    .door-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:11px}
+    .door-actions button{padding:12px 13px;font-size:14px;border-radius:13px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+    .door-actions svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+    #unlock{background:var(--pale);color:var(--accent);border-color:transparent}
+    #unlock:hover:not(:disabled){background:#dceaff}
+    #unlock-current{margin-top:3px;word-break:keep-all;text-wrap:balance}
+    .unlock-notice{margin:10px 0;padding:10px 12px;background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn-ink);border-radius:12px;font-size:12px;line-height:1.5}
+    #stay-banner{background:var(--warn-bg);color:var(--warn-ink);border:1px solid var(--warn-line);border-radius:16px;margin-bottom:12px;padding:13px 15px;font-size:13px}
+    #stay-banner strong{font-size:15px}
+    #stay-left{font-variant-numeric:tabular-nums;font-weight:800;font-size:16px}
+    .control-feedback:not(:empty){margin-top:10px;padding:9px 12px;border-radius:11px;background:var(--subtle);border:1px solid var(--line);color:var(--ink);font-size:13px;font-weight:500}
+
+    /* Settings Controls (Grouped iOS-Style List Matching Preview) */
+    .settings-list{margin:0 0 12px;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--surface);box-shadow:var(--shadow)}
+    .list-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 13px;border-bottom:1px solid var(--line);background:var(--surface);margin:0}
+    .list-row.no-border,.settings-list>.list-row:last-child{border-bottom:none}
+    .list-row.switch-row{cursor:pointer;font-weight:400}
+    #wifi-power-row .list-row{border-bottom:1px solid var(--line)}
+    .list-row-main{min-width:0;flex:1}
+    .item-title{display:block;font-size:13px;font-weight:650;color:var(--ink);line-height:1.3}
+    .item-desc{display:block;font-size:11.5px;font-weight:400;color:var(--muted);margin-top:2px;line-height:1.45;overflow-wrap:anywhere}
+    .item-desc:empty{display:none}
+    .compact-select{width:auto;min-width:116px;max-width:52%;font-size:13px;font-weight:600;padding:7px 10px;border-radius:10px;background:var(--subtle);flex:none}
+    .stay-inline{display:flex;align-items:center;gap:6px;flex:none}
+    #stay-minutes{width:64px;min-width:0;padding:6px 8px;text-align:center;font-size:14px;font-weight:650;border-radius:10px}
+    .list-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 14px;background:var(--subtle)}
+    .list-footer-btns{display:flex;align-items:center;gap:7px;margin-left:auto}
+    .list-note-box{margin:0;padding:9px 14px;border-bottom:1px solid var(--line);background:var(--subtle);font-size:12px;color:var(--muted);line-height:1.5}
+    .list-note-box:empty{display:none}
+    .list-feedback{margin:0;padding:8px 14px;border-top:1px solid var(--line);background:var(--subtle);font-size:12px;color:var(--muted);line-height:1.45}
+    .list-feedback:empty{display:none}
+    .list-fold{margin:0;border-top:none;border-bottom:1px solid var(--line);padding:0;background:var(--surface)}
+    .list-fold>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;padding:10px 14px;font-size:12px;font-weight:650;color:var(--accent);cursor:pointer;background:var(--subtle)}
+    .list-fold>summary::-webkit-details-marker{display:none}
+    .list-fold-body{padding:12px 14px;border-top:1px solid var(--line);background:var(--surface)}
+    #boot-plan{display:block;color:var(--ink);margin-top:4px;white-space:pre-line}
+    #boot-warning{margin:0;border-radius:0;border-left:none;border-right:none;border-top:none}
+    #appearance-panel:not([hidden])+#brightness-panel{border-top:1px solid var(--line);margin-top:14px;padding-top:13px}
+    .compact-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}
+    .compact-actions button{margin-left:auto}
+    #brightness-form label{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:650;margin-top:10px}
+    #brightness-form label:first-child{margin-top:0}
+    #brightness-form output{color:var(--accent);font-variant-numeric:tabular-nums;font-weight:700}
+    #brightness-form input[type=range]{display:block;margin:2px 0 0;height:28px;padding:0;border:0;background:transparent;accent-color:var(--accent);cursor:pointer}
+    .appearance-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:11px 0 0}
     .appearance-grid label{position:relative;cursor:pointer}
-    .appearance-grid input{position:absolute;right:11px;top:50%;transform:translateY(-50%);width:15px;height:15px;margin:0;padding:0;accent-color:var(--accent)}
-    .appearance-grid span{display:flex;align-items:center;gap:8px;padding:12px 28px 12px 10px;border:1px solid var(--line);border-radius:11px;background:var(--subtle);font-size:14px;font-weight:600}
-    .appearance-grid svg{width:21px;height:21px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-    .appearance-grid input:checked+span{color:var(--accent);border-color:var(--accent);background:var(--pale)}
-    .appearance-grid input:disabled+span{opacity:.65}
-    .unlock-list{list-style:none;margin:12px 0 0;padding:0;font-size:14px;font-variant-numeric:tabular-nums}
+    .appearance-grid input{position:absolute;opacity:0;width:1px;height:1px;margin:0;padding:0}
+    .appearance-grid span{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:10px 6px;border:1px solid var(--line);border-radius:12px;background:var(--subtle);font-size:12px;font-weight:650;color:var(--ink);transition:border-color .15s,background .15s,color .15s}
+    .appearance-grid svg{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+    .appearance-grid input:checked+span{color:var(--accent);border-color:var(--accent);background:var(--pale);box-shadow:0 0 0 1px var(--accent) inset}
+    .appearance-grid input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+    .appearance-grid input:disabled+span{opacity:.55}
+    .ota-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:11px 0 0;padding:0}
+    #ota-compiled-at{font-size:13px;line-height:1.35}
+
+    /* Unlock Test List */
+    .unlock-list{list-style:none;margin:12px 0 0;padding:0;font-size:13px;font-variant-numeric:tabular-nums}
     .unlock-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center;border-top:1px solid var(--line);padding:10px 0}
     .unlock-list li:last-child{padding-bottom:0}
-    .unlock-family{font-weight:650;color:var(--accent);white-space:nowrap}
+    .unlock-family{font-weight:700;color:var(--accent);white-space:nowrap}
     .unlock-list .pill{justify-self:end}
     .unlock-list .label{grid-column:1;grid-row:2;overflow-wrap:anywhere}
     .unlock-list .label:empty{display:none}
     .unlock-list button{grid-column:2;grid-row:2;white-space:nowrap}
-    @media(max-width:619px){
-      .unlock-list button[hidden]+.label{grid-column:1/-1}
-    }
+    @media(max-width:619px){.unlock-list button[hidden]+.label{grid-column:1/-1}}
     @media(min-width:620px){
-      .unlock-list li{grid-template-columns:125px 85px minmax(0,1fr) 78px}
+      .unlock-list li{grid-template-columns:125px 85px minmax(0,1fr) 82px}
       .unlock-list .pill{justify-self:start}
       .unlock-list .label{grid-column:3;grid-row:1}
       .unlock-list button{grid-column:4;grid-row:1}
     }
-    .legacy-storage{border-top:1px solid var(--line);margin-top:16px;padding-top:4px}
-    button{font:inherit;font-size:14px;font-weight:650;border:1px solid var(--accent);border-radius:10px;background:var(--accent);color:#fff;padding:9px 14px;cursor:pointer;transition:opacity .15s,background .15s}
+    .legacy-storage{border-top:1px solid var(--line);margin-top:14px;padding-top:4px}
+
+    /* Buttons */
+    button{font:inherit;font-size:14px;font-weight:650;border:1px solid var(--accent);border-radius:11px;background:var(--accent);color:#fff;padding:9px 14px;cursor:pointer;transition:opacity .15s,background .15s,transform .08s}
+    button:active:not(:disabled){transform:scale(.98)}
     button:hover:not(:disabled){background:var(--accent-hover)}
-    button.secondary{background:var(--surface);color:var(--accent)}
-    button.secondary:hover:not(:disabled){background:var(--subtle)}
-    button.danger{background:var(--surface);color:var(--danger);border-color:#e2b8b5}
-    button.danger:hover:not(:disabled){background:#fdf3f2}
-    button.sm{padding:6px 11px;font-size:13px;border-radius:8px}
+    button.secondary{background:var(--subtle);color:var(--ink);border-color:var(--line)}
+    button.secondary:hover:not(:disabled){background:var(--pale);color:var(--accent);border-color:var(--accent-line)}
+    button.danger{background:var(--danger-soft);color:var(--danger);border-color:var(--danger-line)}
+    button.danger:hover:not(:disabled){background:#fee2e2}
+    button.sm{padding:6px 11px;font-size:12px;border-radius:9px}
     button:disabled{opacity:.42;cursor:default}
-    input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid #59ad92;outline-offset:2px}
+    input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid #93c5fd;outline-offset:2px}
 
-    /* Quick BLE Summary Strip on Overview */
-    .quick-strip{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--subtle);border:1px solid var(--line);border-radius:13px;padding:12px 14px;margin-bottom:14px}
-    .quick-info{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}
-    .quick-rssi{font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums}
-
-    /* Forms & Custom Switches */
-    label.field-label{display:block;font-size:13px;font-weight:650;color:var(--ink);margin:12px 0 5px}
-    input,select{width:100%;font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid #b9c9c2;border-radius:9px;padding:9px 11px}
-    .grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    /* Forms & Modern Switches */
+    label.field-label{display:block;font-size:12px;font-weight:650;color:var(--muted);margin:10px 0 5px}
+    input,select{width:100%;font:inherit;font-size:14px;color:var(--ink);background:var(--subtle);border:1px solid var(--line);border-radius:10px;padding:9px 11px;transition:border-color .15s,background .15s}
+    input:focus,select:focus{border-color:var(--accent);background:var(--surface)}
+    .grid-2,.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
     .grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-    .switch-list{margin-top:10px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
-    .switch-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 13px;margin:0;background:var(--surface);border-bottom:1px solid var(--line);cursor:pointer;font-size:14px;font-weight:600}
-    .lock-extras{margin-left:16px;border-left:2px solid var(--line);padding-bottom:10px}
-    .lock-extras .switch-row{font-size:13px;font-weight:500}
-    .lock-extras .note{margin:8px 13px 0}
+    .switch-list{margin:0 0 12px;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--surface);box-shadow:var(--shadow)}
+    .fold-body .switch-list{margin-top:10px;border-radius:13px;box-shadow:none}
+    .seg-group{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;background:var(--subtle);border:1px solid var(--line);border-radius:11px;padding:3px}
+    .seg-btn{border:0;background:transparent;color:var(--muted);font-size:12px;font-weight:650;padding:7px 4px;border-radius:8px;cursor:pointer}
+    .seg-btn:hover:not(:disabled){background:transparent;color:var(--ink)}
+    .seg-btn[data-active=true]{background:var(--surface);color:var(--accent);box-shadow:0 1px 3px rgba(15,23,42,.08)}
+    .seg-btn[data-active=true]:hover:not(:disabled){background:var(--surface);color:var(--accent)}
+    .switch-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 13px;margin:0;background:var(--surface);border-bottom:1px solid var(--line);cursor:pointer;font-size:13px;font-weight:600}
+    .lock-extras{background:var(--subtle)}
+    .lock-extras .switch-row{background:var(--subtle);padding:10px 13px 10px 24px;font-size:12.5px;font-weight:550;border-bottom:1px solid var(--line)}
+    .lock-extras .note{margin:6px 13px 0 24px;font-size:11.5px}
     #auto-form .switch-list>.note{margin:8px 13px 0}
-    .lock-extras select{width:auto;max-width:65%;font-size:13px;padding:7px}
-    .lock-extras input[type=number]{width:6.5em;font-size:16px;padding:7px}
-
-    .switch-row:last-child{border-bottom:none}
-    .switch-desc{display:block;font-size:12px;font-weight:400;color:var(--muted);margin-top:2px}
+    .lock-extras select{width:auto;max-width:62%;font-size:12px;font-weight:600;padding:5px 9px;background:var(--surface);flex:none}
+    .lock-extras input[type=number]{width:6.2em;font-size:13px;padding:5px 9px;background:var(--surface);text-align:center;font-weight:600}
+    .switch-list>.switch-row:last-child{border-bottom:none}
+    .switch-desc{display:block;font-size:11px;font-weight:400;color:var(--muted);margin-top:2px}
+    .auto-drawer{margin:0;padding:0;border-top:none;border-bottom:1px solid var(--line);background:var(--surface)}
+    .auto-drawer>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 13px;font-size:13px;font-weight:600;color:var(--ink);cursor:pointer}
+    .auto-drawer>summary::-webkit-details-marker{display:none}
+    .drawer-meta{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;color:var(--accent);font-variant-numeric:tabular-nums}
+    .drawer-caret{display:inline-block;transition:transform .16s}
+    .auto-drawer[open] .drawer-caret{transform:rotate(180deg)}
+    .auto-drawer-body{padding:10px 13px 12px;border-top:1px solid var(--line);background:var(--subtle)}
+    .auto-drawer-body input{background:var(--surface);padding:7px 9px;font-size:13px}
+    .auto-drawer-body .seg-group{background:var(--surface)}
+    .auto-drawer-body .seg-btn{font-size:11.5px;padding:6px 4px}
+    .auto-drawer-body .seg-btn[data-active=true]{background:var(--pale);box-shadow:none}
+    .auto-footer{padding:10px 13px;background:var(--subtle)}
     input[type=checkbox]{
       appearance:none;-webkit-appearance:none;
-      width:44px;height:25px;min-width:44px;padding:0;margin:0;border:none;border-radius:999px;
-      background:#c8d5cf;position:relative;cursor:pointer;transition:background .18s;flex:none;
+      width:38px;height:22px;min-width:38px;padding:0;margin:0;border:none;border-radius:999px;
+      background:#cbd5e1;position:relative;cursor:pointer;transition:background .18s;flex:none;
     }
     input[type=checkbox]::after{
-      content:"";position:absolute;top:3px;left:3px;width:19px;height:19px;border-radius:50%;
-      background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.22);transition:transform .18s;
+      content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;
+      background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .18s;
     }
     input[type=checkbox]:checked{background:var(--accent)}
-    input[type=checkbox]:checked::after{transform:translateX(19px)}
+    input[type=checkbox]:checked::after{transform:translateX(16px)}
 
-    /* BLE Hero Card & List */
-    .ble-hero{background:linear-gradient(180deg,#f5faf7 0%,#eef5f2 100%);border:1px solid #d2e4dc;border-radius:14px;padding:15px;margin-top:12px}
-    .ble-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap}
-    .ble-name{font-size:17px;font-weight:700}
-    .ble-rssi-row{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-top:10px}
-    .ble-rssi{font-size:30px;font-weight:750;color:var(--accent);font-variant-numeric:tabular-nums;line-height:1.15}
-    .ble-event{margin-top:10px;padding:9px 11px;border-radius:10px;background:rgba(255,255,255,.78);border:1px solid #d8e7e0;font-size:13px;color:var(--ink);white-space:pre-line}
-    .pair-banner{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--pale);color:#114e3d;font-size:13px;line-height:1.5}
-    .ble-list{display:flex;flex-direction:column;gap:8px;margin-top:12px}
-    .ble-row{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--subtle);border:1px solid var(--line);border-radius:11px;padding:10px 12px}
+    /* BLE Signal Ruler, Bound Devices & In-place Title Rename (Flat Single-Card Design) */
+    .ble-name{font-size:13px;font-weight:700;color:var(--muted);margin-top:2px}
+    .ble-rssi-row{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-top:2px}
+    .ble-rssi{font-size:28px;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums;line-height:1.1}
+    .rssi-gauge{margin:10px 0 8px;padding:10px 12px;border-radius:13px;background:var(--subtle);border:1px solid var(--line)}
+    .rssi-scale{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+    .rssi-track{position:relative;height:7px;border-radius:999px;background:var(--muted-bg);margin-top:8px}
+    .rssi-fill{height:100%;width:0%;border-radius:999px;background:linear-gradient(90deg,#60a5fa 0%,#2563eb 100%);transition:width .25s ease}
+    .rssi-mark{position:absolute;top:-3px;width:2px;height:13px;border-radius:2px;background:#0f172a;opacity:.45}
+    .ble-event{margin-top:10px;padding:9px 11px;border-radius:12px;background:var(--subtle);border:1px solid var(--line);font-size:12px;color:var(--ink);white-space:pre-line}
+    .pair-banner{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--pale);border:1px solid var(--accent-line);color:#1e40af;font-size:12px;line-height:1.5}
+    .ble-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+    .ble-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+    .ble-row{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--subtle);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
     .ble-info{min-width:0;flex:1}
-    #ble-bound-list .ble-row{display:grid;grid-template-columns:minmax(0,1fr) auto;row-gap:0}
-    #ble-bound-list .sm{white-space:nowrap}
-    .car-role{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px;margin:9px 0 0;padding:9px 0 3px;border-top:1px solid var(--line);font-size:14px;font-weight:600;cursor:pointer}
-    .role-hint{grid-column:1/-1;line-height:1.5}
+    #ble-bound-list .ble-row{display:grid;grid-template-columns:36px minmax(0,1fr) auto;column-gap:10px;row-gap:0;align-items:center}
+    #ble-bound-list .ble-row>.ble-info{grid-column:2;grid-row:1}
+    #ble-bound-list .ble-row>button.sm{grid-column:3;grid-row:1;white-space:nowrap}
+    .dev-ico{grid-column:1;grid-row:1;width:36px;height:36px;border-radius:11px;background:var(--surface);border:1px solid var(--line);color:var(--accent);display:grid;place-items:center}
+    .dev-ico svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+    .title-row{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-height:22px}
+    .title-wrap{display:inline-flex;align-items:flex-start;gap:2px;max-width:100%}
+    .title-wrap strong{font-size:13.5px;line-height:1.35}
+    .edit-ico{border:0;background:transparent;color:var(--accent);width:20px;height:20px;padding:0;margin-top:-2px;border-radius:6px;display:inline-grid;place-items:center;cursor:pointer;opacity:.78;flex:none}
+    .edit-ico:hover:not(:disabled){background:var(--pale);opacity:1}
+    .edit-ico svg,.mini-act svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+    .inline-edit{display:flex;align-items:center;gap:4px;min-height:26px}
+    .inline-edit input{flex:1;min-width:0;height:26px;padding:2px 8px;font-size:13px;font-weight:650;border-radius:8px;border:1px solid var(--accent);background:var(--surface);box-shadow:0 0 0 2px var(--pale)}
+    .mini-act{border:0;width:24px;height:24px;padding:0;border-radius:8px;display:inline-grid;place-items:center;cursor:pointer;flex:none}
+    .mini-act.save{background:var(--accent);color:#fff}
+    .mini-act.save:hover:not(:disabled){background:var(--accent-hover)}
+    .mini-act.cancel{background:var(--muted-bg);color:var(--muted-ink)}
+    .mini-act.cancel:hover:not(:disabled){background:var(--line);color:var(--ink)}
+    .car-role{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0 0;padding-top:8px;border-top:1px solid var(--line);font-size:12.5px;font-weight:600;cursor:pointer}
+    .device-mode{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 10px;margin:8px 0 0;padding-top:8px;border-top:1px solid var(--line);font-size:12.5px;font-weight:600}
+    .device-mode select{width:132px;max-width:100%;min-width:0;font-weight:600;font-size:12.5px;padding:5px 9px;background:var(--surface)}
+    .device-signal{color:var(--muted);font-weight:500;margin-top:2px;font-size:12px}
+    .device-signal[data-live=true]{color:var(--accent);font-weight:650}
+    .device-stats{grid-column:1/-1;font-size:12px;line-height:1.5;margin-top:8px;padding-top:7px;border-top:1px solid var(--line);color:var(--muted);font-variant-numeric:tabular-nums}
+    .device-stats summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;overflow-wrap:anywhere;font-weight:600;color:var(--muted)}
+    .device-stats summary::-webkit-details-marker{display:none}
+    .device-stats summary::after{content:"▾";font-size:11px;flex:none;transition:transform .16s}
+    .device-stats[open]>summary::after{transform:rotate(180deg)}
+    .device-stats div{margin:6px 0 0;padding:8px 10px;border-radius:9px;background:var(--surface);border:1px solid var(--line);white-space:pre-line}
+    .device-mode-note{grid-column:1/-1;margin:5px 0 0;font-size:11.5px;color:var(--muted);line-height:1.45}
+    .device-mode-note:empty{display:none}
+    .device-mode-note.warn{color:var(--warn-ink)}
+    #ble-capacity{font-variant-numeric:tabular-nums;font-weight:600}
+    #ble-device-result:empty{display:none}
     .ble-title{font-size:14px;font-weight:650;overflow-wrap:anywhere}
     .ble-meta{display:flex;align-items:center;gap:8px;flex:none}
     .ble-dbm{font-size:13px;font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums;white-space:nowrap}
 
-    /* Logs */
-    .filter-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:12px}
-    .chip{border:1px solid var(--line);background:var(--subtle);color:var(--muted-ink);border-radius:999px;padding:5px 11px;font-size:12px;font-weight:650;cursor:pointer}
+    /* Logs (Stripe Card Layout preserving DOM order [time, tag, msg]) */
+    .filter-bar{display:flex;align-items:center;gap:6px;overflow-x:auto;padding-bottom:2px;margin-top:10px}
+    .chip{border:1px solid var(--line);background:var(--subtle);color:var(--muted-ink);border-radius:999px;padding:5px 12px;font-size:12px;font-weight:650;cursor:pointer;white-space:nowrap}
+    .chip:hover:not(:disabled){background:var(--pale);border-color:var(--accent-line);color:var(--accent)}
     .chip[data-active=true]{background:var(--accent);border-color:var(--accent);color:#fff}
-    .log-list{display:flex;flex-direction:column;gap:6px;margin-top:12px}
-    .log-row{display:grid;grid-template-columns:auto auto 1fr;align-items:baseline;gap:8px;padding:8px 10px;border-radius:10px;background:var(--subtle);border:1px solid #e6eee9;font-size:13px;line-height:1.45}
-    .log-row[data-level=W]{background:#fef7ea;border-color:#f2dfbc}
-    .log-row[data-level=E]{background:#fdf2f1;border-color:#efc8c5}
-    .log-time{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;color:var(--muted);white-space:nowrap}
-    .log-tag{font-size:11px;font-weight:700;padding:1px 6px;border-radius:6px;background:var(--muted-bg);color:var(--muted-ink);white-space:nowrap}
+    .chip[data-active=true]:hover:not(:disabled){background:var(--accent);border-color:var(--accent);color:#fff}
+    .log-list{display:flex;flex-direction:column;gap:7px;margin-top:12px}
+    .log-row{display:grid;grid-template-columns:auto 1fr;grid-template-areas:"tag time" "msg msg";align-items:center;gap:4px 8px;padding:10px 12px;border-radius:13px;background:var(--subtle);border:1px solid var(--line);border-left:3px solid var(--accent);font-size:13px;line-height:1.45}
+    .log-row[data-level=W]{background:var(--warn-bg);border-color:var(--warn-line);border-left-color:#f59e0b}
+    .log-row[data-level=E]{background:var(--danger-soft);border-color:var(--danger-line);border-left-color:var(--danger)}
+    .log-time{grid-area:time;justify-self:end;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;color:var(--muted);white-space:nowrap}
+    .log-tag{grid-area:tag;justify-self:start;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--muted-bg);color:var(--muted-ink);white-space:nowrap}
     .log-tag[data-tag=auto],.log-tag[data-tag=ctrl]{background:var(--pale);color:var(--accent)}
-    .log-msg{overflow-wrap:anywhere;color:var(--ink)}
-    .log-raw{display:block;margin-top:3px;font-size:12px;color:var(--muted-ink)}
+    .log-msg{grid-area:msg;overflow-wrap:anywhere;color:var(--ink)}
+    .log-raw{display:block;margin-top:3px;font-size:11px;color:var(--muted)}
+
+    /* OTA Dropzone */
+    .ota-drop{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;margin-top:12px;padding:16px 12px;border:1.5px dashed var(--accent-line);border-radius:14px;background:var(--subtle);text-align:center;cursor:pointer;transition:border-color .15s,background .15s}
+    .ota-drop:hover{border-color:var(--accent);background:var(--pale)}
+    .ota-drop svg{width:22px;height:22px;color:var(--accent);fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+    .ota-drop input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;padding:0;border:0}
+    .ota-drop-title{font-size:13px;font-weight:700;color:var(--ink)}
 
     /* Misc */
-    .note{margin-top:10px;font-size:13px;color:var(--muted)}
+    .note{margin-top:9px;font-size:12px;color:var(--muted);line-height:1.5}
     .note:empty{display:none}
     .endpoint{overflow-wrap:anywhere}
     .endpoint a{color:var(--accent);font-weight:650;text-decoration:none}
     .endpoint a:hover{text-decoration:underline}
-    .wifi-address{margin-top:10px;font-size:14px}
-    details{margin-top:12px;border-top:1px solid var(--line);padding-top:10px;color:var(--muted);font-size:13px}
-    summary{cursor:pointer;font-weight:600;color:var(--ink)}
-    code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13px;background:var(--subtle);padding:2px 6px;border-radius:5px;color:var(--ink)}
+    .wifi-address{margin-top:10px;font-size:13px}
+    details{margin-top:10px;border-top:1px solid var(--line);padding-top:9px;color:var(--muted);font-size:12px}
+    summary{cursor:pointer;font-weight:650;color:var(--muted-ink)}
+    code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;background:var(--subtle);border:1px solid var(--line);padding:2px 6px;border-radius:6px;color:var(--ink)}
+    .btn-block{width:100%}
 
     @media(max-width:600px){
-      .appearance-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
       .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
-      .grid-3{grid-template-columns:1fr 1fr}
-      .panel{padding:15px}
-      h1{font-size:19px}
+      .grid,.grid-3{grid-template-columns:1fr 1fr}
+      .panel{padding:14px}
+      h1{font-size:17px}
     }
   </style>
 </head>
@@ -220,87 +354,91 @@
       </div>
       <div class="hdr-pills">
         <span class="pill" id="network" data-tone="muted">连接中</span>
-        <span class="pill" id="running-partition" data-tone="muted">读取中</span>
+        <span class="pill" id="running-partition" data-tone="muted" hidden>读取中</span>
       </div>
     </div>
   </header>
 
-  <nav class="tabs-wrap" aria-label="功能分区">
-    <div class="shell">
-      <div class="tabs" role="tablist">
-        <button type="button" class="tab" id="tab-overview" role="tab" aria-selected="true" aria-controls="view-overview">总览</button>
-        <button type="button" class="tab" id="tab-ble" role="tab" aria-selected="false" aria-controls="view-ble">蓝牙</button>
-        <button type="button" class="tab" id="tab-logs" role="tab" aria-selected="false" aria-controls="view-logs">日志</button>
-        <button type="button" class="tab" id="tab-settings" role="tab" aria-selected="false" aria-controls="view-settings">设置</button>
-      </div>
-    </div>
-  </nav>
-
   <main class="shell">
     <aside id="stay-banner" hidden aria-label="临时驻留模式">
       <div class="bar"><strong>临时驻留</strong><span id="stay-left"></span></div>
-      <div>自动控车、BOOT 车门操作及联动已暂停，仍可在总览手动控车。离车前请确认门锁。</div>
-      <div id="stay-exit"></div>
+      <div style="margin-top:4px">自动控车、BOOT 车门操作及联动已暂停，仍可在总览手动控车。离车前请确认门锁。</div>
+      <div id="stay-exit" style="margin-top:2px;font-size:12px;opacity:.85"></div>
     </aside>
+
     <!-- Tab 1: 总览与控车 -->
     <div id="view-overview" role="tabpanel">
-      <div class="quick-strip">
-        <div class="quick-info">
-          <span class="pill" id="quick-ble-pill" data-tone="muted">蓝牙未绑定</span>
-          <span class="quick-rssi" id="quick-ble-rssi">— dBm</span>
-          <span class="label" id="quick-ble-name"></span>
-          <span class="pill" id="active-key" data-tone="muted">未配置</span>
-        </div>
-        <button type="button" id="goto-ble" class="secondary sm">蓝牙设置</button>
-      </div>
-
-      <section class="panel" aria-labelledby="control-heading">
-        <div class="bar">
-          <div>
-            <h2 id="control-heading">手动控车</h2>
-            <p class="label" id="control-policy">蓝牙优先 + 4G 兜底</p>
+      <section class="panel hero-panel" aria-labelledby="car-heading">
+        <div id="car-telemetry">
+          <div class="lock-stage">
+            <div class="lock-left">
+              <div class="lock-orb" id="car-lock-orb" data-tone="muted" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+              </div>
+              <div>
+                <div class="label" id="car-heading">门锁状态</div>
+                <div id="car-lock" data-tone="muted" role="status">未核实</div>
+              </div>
+            </div>
+            <button type="button" id="car-read" class="secondary sm" disabled>读取锁态</button>
           </div>
-          <span class="pill" id="control-state" data-tone="muted">等待操作</span>
         </div>
-        <p class="label" id="key-progress" role="status"></p>
+
+        <div class="quick-strip">
+          <div class="quick-info">
+            <span class="pill" id="quick-ble-pill" data-tone="muted">蓝牙未绑定</span>
+            <span class="quick-rssi" id="quick-ble-rssi">— dBm</span>
+            <span class="label" id="quick-ble-name"></span>
+            <span class="pill" id="active-key" data-tone="muted">未配置</span>
+          </div>
+          <button type="button" id="goto-ble" aria-label="前往蓝牙设置">›</button>
+        </div>
+
         <div class="door-actions">
-          <button type="button" id="unlock" class="secondary" disabled>解锁车门</button>
-          <button type="button" id="lock" disabled>锁车</button>
+          <button type="button" id="unlock" class="secondary" disabled>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 7.6-1.7"/></svg>解锁车门
+          </button>
+          <button type="button" id="lock" disabled>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>锁定车辆
+          </button>
         </div>
-        <p class="note" id="control-result" role="status"></p>
-        <p class="note" id="control-ac-result" role="status"></p>
-        <p class="note" id="control-channel"></p>
-      </section>
 
-      <section class="panel" aria-labelledby="unlock-test-heading">
-        <div class="bar">
-          <h2 id="unlock-test-heading">解锁组合自动测试</h2>
-          <span class="pill" id="unlock-count" data-tone="muted">0 / 0</span>
-        </div>
-        <p class="label" id="unlock-current">正在读取当前配置…</p>
-        <p class="unlock-notice" id="unlock-notice">正在检查老钥匙与新钥匙（DK）是否就绪…</p>
-        <div class="actions">
-          <button type="button" id="unlock-start" aria-describedby="unlock-notice" disabled>开始自动测试</button>
-          <button type="button" id="unlock-stop" class="danger" hidden>停止测试</button>
-        </div>
-        <p class="note" id="unlock-feedback" role="status"></p>
-        <ol class="unlock-list" id="unlock-list" aria-label="解锁组合测试结果"></ol>
-      </section>
-
-      <section class="panel" id="car-telemetry" aria-labelledby="car-heading">
-        <div class="bar">
-          <div>
-            <h2 id="car-heading">车门锁</h2>
-            <div id="car-lock" data-tone="muted" role="status">未核实</div>
+        <div class="receipt-box" id="control-box" data-tone="muted">
+          <div class="receipt-head">
+            <span class="pill" id="control-state" data-tone="muted">等待操作</span>
+            <p class="note" id="control-channel"></p>
           </div>
-          <button type="button" id="car-read" class="secondary sm" disabled>读取锁态</button>
+          <p class="note" id="control-result" role="status"></p>
+          <p class="note" id="control-ac-result" role="status"></p>
         </div>
-        <p class="note" id="car-hint">只读取车机上报，不执行控车。</p>
-        <details>
-          <summary>锁态接收记录</summary>
+
+        <details class="fold-inline">
+          <summary><span>锁态与通道详情</span><span>▾</span></summary>
+          <p class="note" id="car-hint">只读取车机上报，不执行控车。</p>
           <p class="note" id="car-diagnostics"></p>
+          <p class="note" id="control-policy">蓝牙优先 + 4G 兜底</p>
+          <p class="note" id="key-progress" role="status"></p>
         </details>
       </section>
+
+      <div class="sec-label"><span>快捷状态</span></div>
+      <div class="shortcut-grid">
+        <button type="button" class="shortcut-card" id="shortcut-car">
+          <div class="label">车机蓝牙</div>
+          <div class="shortcut-val">
+            <span id="shortcut-car-state">未配置</span>
+            <span class="pill" id="shortcut-car-name" data-tone="muted">去设置</span>
+          </div>
+        </button>
+        <button type="button" class="shortcut-card" id="shortcut-boot">
+          <div class="label">BOOT 按键</div>
+          <div class="shortcut-val">
+            <span id="shortcut-boot-state">驻车 / Wi-Fi</span>
+            <span class="pill" id="shortcut-boot-pill" data-tone="ok">默认</span>
+          </div>
+        </button>
+      </div>
+
       <section class="panel" id="vehicle-overview" aria-labelledby="vehicle-heading">
         <div class="bar">
           <div>
@@ -316,43 +454,76 @@
         <dl class="metrics" id="metrics"></dl>
         <p class="note" id="poll-state" role="status"></p>
       </section>
+
+      <div class="sec-label"><span>首次配置与排错</span></div>
+      <details class="panel fold-panel" aria-labelledby="unlock-test-heading">
+        <summary>
+          <div style="min-width:0">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <h2 id="unlock-test-heading">解锁组合自动测试</h2>
+              <span class="pill" id="unlock-count" data-tone="muted">0 / 0</span>
+            </div>
+            <p class="label" id="unlock-current">正在读取当前配置…</p>
+          </div>
+          <span class="fold-caret">▾</span>
+        </summary>
+        <div class="fold-body">
+          <p class="unlock-notice" id="unlock-notice">正在检查老钥匙与新钥匙（DK）是否就绪…</p>
+          <div class="actions">
+            <button type="button" id="unlock-start" aria-describedby="unlock-notice" disabled>开始自动测试</button>
+            <button type="button" id="unlock-stop" class="danger" hidden>停止测试</button>
+          </div>
+          <p class="note" id="unlock-feedback" role="status"></p>
+          <ol class="unlock-list" id="unlock-list" aria-label="解锁组合测试结果"></ol>
+        </div>
+      </details>
     </div>
 
     <!-- Tab 2: 蓝牙与自动 -->
     <div id="view-ble" role="tabpanel" hidden>
+      <div class="sec-label"><span id="ble-bound-title">蓝牙感应与设备（0 / 4）</span><span id="ble-capacity"></span></div>
       <section class="panel" aria-labelledby="ble-heading">
         <div class="bar">
           <div>
-            <h2 id="ble-heading">蓝牙钥匙</h2>
-            <p class="label">手机请用配对交换 IRK 识别随机 MAC；固定 MAC 信标可直接扫描绑定</p>
+            <div class="label" id="ble-heading">最近手机信号</div>
+            <div class="ble-rssi-row">
+              <span class="ble-rssi" id="ble-rssi">— dBm</span>
+              <span class="label" id="ble-source" hidden></span>
+            </div>
           </div>
           <span class="pill" id="ble-state" data-tone="muted">蓝牙初始化中</span>
         </div>
 
-        <div class="ble-hero">
-          <p class="ble-name" id="ble-bound-title">已绑定设备（0 / 4）</p>
-          <p class="note">最多绑定 4 台设备。手机或手表靠近可解锁。设为车机的设备在场时阻止自动锁车和 BOOT 上锁，不能授权解锁。</p>
-          <div class="ble-list" id="ble-bound-list"></div>
-          <p class="note" id="ble-full" hidden>已满 4 台（需先移除一台再新增）</p>
-          <div class="ble-rssi-row">
-            <span class="ble-rssi" id="ble-rssi">— dBm</span>
-            <span class="label" id="ble-source" hidden></span>
+        <div class="rssi-gauge" aria-hidden="true">
+          <div class="rssi-scale">
+            <span>-100 远离</span>
+            <span id="ble-scale-mid">远 -90 / 近 -85</span>
+            <span>-40 贴近</span>
           </div>
-          <p class="label" id="ble-detail" style="margin-top:4px">正在读取蓝牙状态</p>
-          <p class="ble-event" id="ble-last-event" hidden></p>
+          <div class="rssi-track">
+            <div class="rssi-fill" id="ble-rssi-fill"></div>
+            <div class="rssi-mark" id="ble-mark-far" style="left:16.7%"></div>
+            <div class="rssi-mark" id="ble-mark-near" style="left:25%"></div>
+          </div>
         </div>
+        <p class="label" id="ble-detail">正在读取蓝牙状态</p>
+        <p class="ble-event" id="ble-last-event" hidden></p>
 
-        <div class="actions">
-          <button type="button" id="ble-pair" disabled>开启配对模式</button>
-          <button type="button" id="ble-scan" class="secondary" disabled>扫描添加设备</button>
-          <span class="label" id="ble-scan-detail">尚未扫描</span>
+        <p class="note" id="ble-device-result" role="status"></p>
+        <div class="ble-list" id="ble-bound-list"></div>
+        <p class="note" id="ble-full" hidden>已满 4 台（需先移除一台再新增）</p>
+
+        <div class="ble-actions">
+          <button type="button" id="ble-pair" class="sm" disabled>开启配对模式</button>
+          <button type="button" id="ble-scan" class="secondary sm" disabled>扫描添加设备</button>
         </div>
-        <p class="note" id="ble-pair-hint">iPhone 和现代 Android 手机会轮换蓝牙 MAC 地址，iPhone 通常也不会在扫描中显示名称。请点击「开启配对模式」，然后在 iPhone「设置 → 蓝牙」中选择 QCBY-Key-XXXXXX 配对。如果已在 iPhone 上忽略此设备，请重新开启配对模式后再配对。</p>
+        <p class="label" id="ble-scan-detail" style="margin-top:8px" hidden></p>
         <p class="pair-banner" id="ble-pair-note" hidden></p>
         <div class="ble-list" id="ble-list"></div>
 
         <details>
-          <summary>手动输入固定 MAC 绑定</summary>
+          <summary>配对指引与手动绑定固定 MAC</summary>
+          <p class="note" id="ble-pair-hint">iPhone 和现代 Android 手机会轮换蓝牙 MAC 地址，iPhone 通常也不会在扫描中显示名称。请点击「开启配对模式」，然后在 iPhone「设置 → 蓝牙」中选择 QCBY-Key-XXXXXX 配对。如果已在 iPhone 上忽略此设备，请重新开启配对模式后再配对。设为车机的设备在场时阻止自动锁车和 BOOT 上锁，不能授权解锁。</p>
           <form id="ble-manual-form" action="/" method="post">
             <div class="grid-2">
               <div>
@@ -371,312 +542,351 @@
         <p class="note" id="ble-result" role="status"></p>
       </section>
 
-      <section class="panel" aria-labelledby="auto-heading">
-        <div class="bar">
-          <div>
-            <h2 id="auto-heading">自动化设置</h2>
-            <p class="label">靠近按确认包数入队，远离需连续 3 包。蓝牙直连不经过网关车速检查。</p>
+      <div class="sec-label"><span id="auto-heading">无感自动化</span><span class="pill" id="auto-mode" data-tone="muted">未开启</span></div>
+      <form id="auto-form" action="/" method="post">
+        <div class="switch-list">
+          <label class="switch-row" for="auto-unlock">
+            <span>靠近自动解锁</span>
+            <input id="auto-unlock" type="checkbox">
+          </label>
+          <div class="lock-extras" id="auto-unlock-extras" hidden>
+            <label class="switch-row" for="auto-unlock-ac">
+              <span>解锁后自动开空调</span>
+              <input id="auto-unlock-ac" type="checkbox" disabled>
+            </label>
           </div>
-          <span class="pill" id="auto-mode" data-tone="muted">未开启</span>
-        </div>
-        <form id="auto-form" action="/" method="post">
-          <div class="switch-list">
-            <label class="switch-row" for="auto-unlock">
-              <span>靠近自动解锁<span class="switch-desc">每次靠近触发一次，持续在范围内不会因冷却结束再次解锁。</span></span>
-              <input id="auto-unlock" type="checkbox">
+          <label class="switch-row" id="dk-preconnect-row" for="auto-dk-preconnect" hidden>
+            <span>DK 自动解锁预连提速</span>
+            <input id="auto-dk-preconnect" type="checkbox">
+          </label>
+          <label class="switch-row" for="auto-lock">
+            <span>远离自动锁车</span>
+            <input id="auto-lock" type="checkbox">
+          </label>
+          <div class="lock-extras" id="auto-lock-extras" hidden>
+            <label class="switch-row" for="auto-power"><span>锁车前自动熄火</span>
+              <input id="auto-power" type="checkbox">
             </label>
-            <div class="lock-extras">
-              <label class="switch-row" for="auto-unlock-ac">
-                <span>解锁后自动开空调<span class="switch-desc">适用于靠近解锁和 BOOT 解锁。收到蓝牙成功回执后，已确认远离、失联或仍锁定时跳过。没有锁态上报时仍可尝试。</span></span>
-                <input id="auto-unlock-ac" type="checkbox" disabled>
-              </label>
-            </div>
-            <label class="switch-row" id="dk-preconnect-row" for="auto-dk-preconnect" hidden>
-              <span>DK 自动解锁预连提速<span class="switch-desc">关闭时，达到靠近阈值后再连接车机并鉴权。开启可复用预连接，缩短等待时间。</span></span>
-              <input id="auto-dk-preconnect" type="checkbox">
+            <label class="switch-row" id="power-cmd-row" for="power-cmd" hidden><span>熄火指令码</span>
+              <select id="power-cmd">
+                <option value="08">0x08（推荐）</option>
+                <option value="09">0x09（备选）</option>
+              </select>
             </label>
-            <label class="switch-row" for="auto-lock">
-              <span>远离自动锁车<span class="switch-desc">手机远离且连续 3 次达到远离阈值时触发。已设为车机的设备在场时暂停锁车。</span></span>
-              <input id="auto-lock" type="checkbox">
+            <label class="switch-row" for="auto-windows">
+              <span>锁车后自动关车窗<span class="switch-desc" style="color:var(--danger);font-weight:700">实测仅整车熄火后生效</span></span>
+              <input id="auto-windows" type="checkbox">
             </label>
-            <div class="lock-extras">
-              <label class="switch-row" for="auto-power"><span>锁车前自动熄火（纯蓝牙）</span>
-                <input id="auto-power" type="checkbox">
-              </label>
-              <label class="switch-row" for="power-cmd">熄火指令码
-                <select id="power-cmd">
-                  <option value="08">0x08（推荐/老钥匙已实测）</option>
-                  <option value="09">0x09（备选）</option>
+            <label class="switch-row" id="lock-step-row" for="auto-lock-step" hidden>
+              <span>联动指令间隔</span>
+              <select id="auto-lock-step" aria-describedby="auto-lock-step-help">
+                <option value="0">0 ms</option><option value="100">100 ms</option><option value="200">200 ms</option>
+                <option value="300">300 ms</option><option value="400">400 ms</option><option value="500">500 ms</option>
+                <option value="600">600 ms</option><option value="700">700 ms</option><option value="800">800 ms</option>
+                <option value="900">900 ms</option><option value="1000" selected>1000 ms</option><option value="1100">1100 ms</option>
+                <option value="1200">1200 ms</option><option value="1300">1300 ms</option><option value="1400">1400 ms</option>
+                <option value="1500">1500 ms</option><option value="1600">1600 ms</option><option value="1700">1700 ms</option>
+                <option value="1800">1800 ms</option><option value="1900">1900 ms</option><option value="2000">2000 ms</option>
+                <option value="2100">2100 ms</option><option value="2200">2200 ms</option><option value="2300">2300 ms</option>
+                <option value="2400">2400 ms</option><option value="2500">2500 ms</option><option value="2600">2600 ms</option>
+                <option value="2700">2700 ms</option><option value="2800">2800 ms</option><option value="2900">2900 ms</option>
+                <option value="3000">3000 ms</option>
+              </select>
+            </label>
+          </div>
+          <label class="switch-row" for="auto-dry-run">
+            <span>仅记录演练</span>
+            <input id="auto-dry-run" type="checkbox">
+          </label>
+
+          <details class="auto-drawer" id="auto-thresholds-drawer">
+            <summary>
+              <span>距离阈值与防抖</span>
+              <span class="drawer-meta"><span id="auto-threshold-summary">-85 / -90 · 30s · 1包</span><span class="drawer-caret">▾</span></span>
+            </summary>
+            <div class="auto-drawer-body">
+              <div class="grid-2">
+                <div>
+                  <label class="field-label" style="margin-top:0" for="auto-near">靠近阈值 (dBm)</label>
+                  <input id="auto-near" type="number" min="-100" max="-20" step="1" value="-85" required>
+                </div>
+                <div>
+                  <label class="field-label" style="margin-top:0" for="auto-far">远离阈值 (dBm)</label>
+                  <input id="auto-far" type="number" min="-110" max="-21" step="1" value="-90" required>
+                </div>
+                <div>
+                  <label class="field-label" for="auto-cooldown">冷却时间 (秒)</label>
+                  <input id="auto-cooldown" type="number" min="5" max="3600" step="1" value="30" aria-describedby="auto-cooldown-help" required>
+                </div>
+                <div>
+                  <label class="field-label" for="auto-timeout">信号丢失超时 (秒)</label>
+                  <input id="auto-timeout" type="number" min="8" max="300" step="1" value="45" required>
+                </div>
+              </div>
+              <div>
+                <label class="field-label" for="auto-near-samples">靠近解锁确认包数</label>
+                <div class="seg-group" id="near-samples-seg" role="group" aria-label="靠近解锁确认包数">
+                  <button type="button" class="seg-btn" id="near-seg-1" data-val="1" data-active="true">1 包 · 即发</button>
+                  <button type="button" class="seg-btn" id="near-seg-2" data-val="2" data-active="false">2 包 · 300ms</button>
+                  <button type="button" class="seg-btn" id="near-seg-3" data-val="3" data-active="false">3 包 · 800ms</button>
+                </div>
+                <select id="auto-near-samples" hidden>
+                  <option value="1">1 包（信号达标即触发）</option>
+                  <option value="2">2 包（快速防抖 · ≥300 ms）</option>
+                  <option value="3">3 包（稳健防抖 · ≥800 ms）</option>
                 </select>
+              </div>
+              <details>
+                <summary>阈值、冷却与 0x41 说明</summary>
+                <p class="note">靠近阈值数值越低触发越早，可在车门旁用演练模式测得；失联满「信号丢失超时」也会兜底自动锁车（建议 12～15 秒）。</p>
+                <p class="note" id="auto-cooldown-help">自动解锁和自动锁车共用此间隔。冷却期间离开，需等冷却结束才能自动锁车。手动控车和 BOOT 按键无需等待，BOOT 门锁指令入队后重新计算冷却。</p>
+                <p class="note">自动解锁和锁车触发后不再等新信号。即使手机折返，已触发的指令仍会执行。冷却期间尚未触发的动作按冷却结束时的距离判断。信号波动大时，建议选 2 包或 3 包。</p>
+                <p class="note" id="auto-lock-step-help">自动锁车和 BOOT 上锁共用熄火、关窗设置及各步间隔（默认 1000 毫秒，0～3000 毫秒按 100 毫秒递增）。返回 0x41 时，连续两次确认仍未锁定才会等待至少 1 秒复查后最多重试一次；熄火未确认仍会尝试锁车，收到锁车成功回执且锁态相符才会尝试关窗。</p>
+              </details>
+            </div>
+          </details>
+
+          <div class="auto-footer">
+            <button type="submit" id="auto-save" class="btn-block sm">保存自动化设置</button>
+            <p class="note" id="auto-result" role="status"></p>
+          </div>
+        </div>
+      </form>
+
+      <div class="sec-label"><span>车辆蓝牙钥匙</span></div>
+      <details class="panel fold-panel" aria-labelledby="legacy-heading">
+        <summary>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <h2 id="legacy-heading">老钥匙车机直连</h2>
+            <span class="pill" id="legacy-state" data-tone="muted">未配置</span>
+          </div>
+          <span class="fold-caret">▾</span>
+        </summary>
+        <div class="fold-body">
+          <form id="legacy-form" autocomplete="off">
+            <div class="grid-2">
+              <div>
+                <label class="field-label" for="legacy-mode">控车策略</label>
+                <select id="legacy-mode">
+                  <option id="legacy-mode-ble-first" value="ble_first">蓝牙优先 + 4G 兜底</option>
+                  <option value="ble_only">仅蓝牙</option>
+                  <option id="legacy-mode-cloud-only" value="cloud_only">仅 4G</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="legacy-addr-type">车机地址类型</label>
+                <select id="legacy-addr-type">
+                  <option value="0">公开（Public · 推荐默认）</option>
+                  <option value="1">随机（Random · 仅连不上时切）</option>
+                </select>
+              </div>
+            </div>
+            <label class="field-label" for="legacy-mac">车机 MAC</label>
+            <input id="legacy-mac" maxlength="17" spellcheck="false">
+            <div class="grid-2">
+              <div>
+                <label class="field-label" for="legacy-uid">手机号</label>
+                <input type="password" id="legacy-uid" inputmode="numeric" maxlength="11" placeholder="11 位，留空不改">
+              </div>
+              <div>
+                <label class="field-label" for="legacy-pwd">蓝牙密码</label>
+                <input type="password" id="legacy-pwd" maxlength="28" placeholder="28 位 hex，留空不改">
+              </div>
+            </div>
+            <p class="note" id="legacy-creds"></p>
+            <div class="switch-list">
+              <label class="switch-row" for="legacy-preconnect">
+                <span>远距预连提速（默认开）</span>
+                <input type="checkbox" id="legacy-preconnect" checked>
               </label>
-              <label class="switch-row" for="auto-windows"><span>锁车后自动关车窗（纯蓝牙）</span>
-                <input id="auto-windows" type="checkbox">
-              </label>
-              <label class="switch-row" for="auto-lock-step">联动指令间隔（毫秒）
-                <input id="auto-lock-step" type="number" inputmode="numeric" min="0" max="3000" step="100" value="1000" required aria-describedby="auto-lock-step-help">
-              </label>
-              <p id="auto-lock-step-help" class="note">自动锁车和 BOOT 上锁共用熄火、关窗设置及各步间隔。默认 1000 毫秒，可设 0～3000 毫秒，每次调整 100 毫秒。</p>
-              <p class="note">自动锁车或 BOOT 上锁返回 0x41 时，连续两次确认仍未锁定才会等待至少 1 秒，复查后最多重试一次。锁态不明时请手动确认。</p>
-              <p class="note"><strong style="color:var(--danger);font-weight:700">实测关车窗仅在整车熄火后生效。</strong>熄火未确认仍会尝试锁车。收到锁车成功回执且未发现锁态不符，才会尝试关窗。请现场确认车窗已关闭。</p>
             </div>
-            <label class="switch-row" for="auto-dry-run">
-              <span>仅记录演练（不下发指令）<span class="switch-desc">自动感应和 BOOT 车门操作仅记录事件与信号。</span></span>
-              <input id="auto-dry-run" type="checkbox">
-            </label>
-          </div>
-          <div class="grid-2">
-            <div>
-              <label class="field-label" for="auto-near">靠近阈值 (dBm)</label>
-              <input id="auto-near" type="number" min="-100" max="-20" step="1" value="-85" required>
-              <small>数值越低，触发越早。可在车门旁用演练模式测量手机信号。</small>
+            <div class="actions">
+              <button type="submit" id="legacy-save">保存老钥匙设置</button>
+              <button type="button" id="legacy-disconnect" class="secondary" disabled>断开车机</button>
             </div>
-            <div>
-              <label class="field-label" for="auto-far">远离阈值 (dBm)</label>
-              <input id="auto-far" type="number" min="-110" max="-21" step="1" value="-90" required>
-            </div>
-            <div>
-              <label class="field-label" for="auto-cooldown">冷却时间 (秒)</label>
-              <input id="auto-cooldown" type="number" min="5" max="3600" step="1" value="30" aria-describedby="auto-cooldown-help" required>
-              <small id="auto-cooldown-help">自动解锁和自动锁车共用此间隔。冷却期间离开，需等冷却结束才能自动锁车。手动控车和 BOOT 按键无需等待，BOOT 门锁指令入队后重新计算冷却。</small>
-            </div>
-            <div>
-              <label class="field-label" for="auto-timeout">信号丢失超时 (秒)</label>
-              <input id="auto-timeout" type="number" min="8" max="300" step="1" value="45" required>
-              <small>从车旁彻底失联满此时长也会兜底触发自动锁车（开启远离锁车时生效，建议 12～15 秒）</small>
+          </form>
+          <div class="legacy-storage">
+            <p class="note" id="legacy-seed-state">老钥匙密钥派生：已内置实时算法</p>
+            <div class="actions">
+              <button type="button" id="legacy-clear-creds" class="danger sm">清空凭据</button>
             </div>
           </div>
-          <div>
-            <label class="field-label" for="auto-near-samples">靠近解锁确认包数</label>
-            <select id="auto-near-samples">
-              <option value="1">1 包（信号达标即触发）</option>
-              <option value="2">2 包（快速防抖 · ≥300 ms）</option>
-              <option value="3">3 包（稳健防抖 · ≥800 ms）</option>
-            </select>
-            <small>自动解锁和锁车触发后不再等新信号。即使手机折返，已触发的指令仍会执行。冷却期间尚未触发的动作按冷却结束时的距离判断。信号波动大时，建议选 2 包或 3 包。</small>
-          </div>
-          <div class="actions">
-            <button type="submit" id="auto-save">保存自动化设置</button>
-          </div>
-        </form>
-        <p class="note" id="auto-result" role="status"></p>
-      </section>
-      <section class="panel" aria-labelledby="legacy-heading">
-        <div class="bar">
-          <h2 id="legacy-heading">老钥匙车机直连</h2>
-          <span class="pill" id="legacy-state" data-tone="muted">未配置</span>
+          <p class="note" id="legacy-result" role="status"></p>
         </div>
-        <form id="legacy-form" autocomplete="off">
-          <div class="grid-2">
-            <div>
-              <label class="field-label" for="legacy-mode">控车策略</label>
-              <select id="legacy-mode">
-                <option id="legacy-mode-ble-first" value="ble_first">蓝牙优先 + 4G 兜底</option>
-                <option value="ble_only">仅蓝牙</option>
-                <option id="legacy-mode-cloud-only" value="cloud_only">仅 4G</option>
-              </select>
-            </div>
-            <div>
-              <label class="field-label" for="legacy-addr-type">车机地址类型</label>
-              <select id="legacy-addr-type">
-                <option value="0">公开（Public · 推荐默认）</option>
-                <option value="1">随机（Random · 仅连不上时切）</option>
-              </select>
-              <p class="label" style="margin-top:4px">绝大多数比亚迪车机为「公开」，保持默认即可；仅在确认 MAC 无误却一直连接超时或无法控车时再切「随机」。</p>
-            </div>
+      </details>
+
+      <details class="panel fold-panel" aria-labelledby="dk-heading">
+        <summary>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <h2 id="dk-heading">新钥匙（DK）配置与鉴权</h2>
+            <span class="pill" id="dk-state" data-tone="muted">未配置</span>
           </div>
-          <label class="field-label" for="legacy-mac">车机 MAC</label>
-          <input id="legacy-mac" maxlength="17" spellcheck="false">
-          <div class="grid-2">
-            <div>
-              <label class="field-label" for="legacy-uid">手机号</label>
-              <input type="password" id="legacy-uid" inputmode="numeric" maxlength="11" placeholder="11 位，留空不改">
+          <span class="fold-caret">▾</span>
+        </summary>
+        <div class="fold-body">
+          <form id="dk-form" autocomplete="off">
+            <div class="grid">
+              <div>
+                <label class="field-label" for="dk-mac">车机 MAC</label>
+                <input id="dk-mac" maxlength="17" spellcheck="false" placeholder="AA:BB:CC:DD:EE:FF" required>
+              </div>
+              <div>
+                <label class="field-label" for="dk-addr-type">车机地址类型</label>
+                <select id="dk-addr-type">
+                  <option value="0">公开（Public · 推荐默认）</option>
+                  <option value="1">随机（Random · 仅连不上时切）</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="dk-slot">钥匙槽位（keySlot）</label>
+                <input id="dk-slot" type="number" min="0" max="255" step="1" value="0" required>
+              </div>
+              <div>
+                <label class="field-label" for="dk-secret">DK hex</label>
+                <input id="dk-secret" type="password" maxlength="64" spellcheck="false" placeholder="已配置时可留空">
+              </div>
             </div>
-            <div>
-              <label class="field-label" for="legacy-pwd">蓝牙密码</label>
-              <input type="password" id="legacy-pwd" maxlength="28" placeholder="28 位 hex，留空不改">
+            <p class="note" id="dk-details"></p>
+            <div class="actions">
+              <button type="submit" id="dk-save">保存并启用新钥匙</button>
+              <button type="button" id="dk-clear" class="danger sm">清空新钥匙</button>
             </div>
-          </div>
-          <p class="note" id="legacy-creds"></p>
-          <div class="switch-list">
-            <label class="switch-row" for="legacy-preconnect">
-              <span>远距预连提速（默认开）</span>
-              <input type="checkbox" id="legacy-preconnect" checked>
-            </label>
-          </div>
+          </form>
           <div class="actions">
-            <button type="submit" id="legacy-save">保存老钥匙设置</button>
-            <button type="button" id="legacy-disconnect" disabled>断开车机</button>
+            <button type="button" id="dk-test" class="secondary sm">仅测新钥匙鉴权（不控车）</button>
+            <button type="button" id="use-dk" class="secondary sm">切换到新钥匙</button>
+            <button type="button" id="use-legacy" class="secondary sm">切换到老钥匙</button>
           </div>
-        </form>
-        <div class="legacy-storage">
-          <p class="note" id="legacy-seed-state">老钥匙密钥派生：已内置实时算法（无需 bydseed.bin）</p>
-          <div class="actions">
-            <button type="button" id="legacy-clear-creds" class="danger">清空凭据</button>
-          </div>
+          <p class="note" id="dk-result" role="status"></p>
         </div>
-        <p class="note" id="legacy-result" role="status"></p>
-      </section>
-      <section class="panel" aria-labelledby="dk-heading">
-        <div class="bar">
-          <h2 id="dk-heading">新钥匙（DK）配置与鉴权</h2>
-          <span class="pill" id="dk-state" data-tone="muted">未配置</span>
-        </div>
-        <form id="dk-form" autocomplete="off">
-          <div class="grid">
-            <div>
-              <label class="field-label" for="dk-mac">车机 MAC</label>
-              <input id="dk-mac" maxlength="17" spellcheck="false" placeholder="AA:BB:CC:DD:EE:FF" required>
-            </div>
-            <div>
-              <label class="field-label" for="dk-addr-type">车机地址类型</label>
-              <select id="dk-addr-type">
-                <option value="0">公开（Public · 推荐默认）</option>
-                <option value="1">随机（Random · 仅连不上时切）</option>
-              </select>
-              <p class="label" style="margin-top:4px">绝大多数比亚迪车机为「公开」，保持默认即可；仅在确认 MAC 无误却一直连接超时或无法控车时再切「随机」。</p>
-            </div>
-            <div>
-              <label class="field-label" for="dk-slot">钥匙槽位（keySlot）</label>
-              <input id="dk-slot" type="number" min="0" max="255" step="1" value="0" required>
-            </div>
-            <div>
-              <label class="field-label" for="dk-secret">DK hex</label>
-              <input id="dk-secret" type="password" maxlength="64" spellcheck="false" placeholder="已配置时可留空">
-            </div>
-          </div>
-          <p class="note" id="dk-details"></p>
-          <div class="actions">
-            <button type="submit" id="dk-save">保存并启用新钥匙</button>
-            <button type="button" id="dk-clear" class="danger">清空新钥匙</button>
-          </div>
-        </form>
-        <div class="actions">
-          <button type="button" id="dk-test">仅测新钥匙鉴权（不控车）</button>
-          <button type="button" id="use-dk" class="secondary">切换到新钥匙</button>
-          <button type="button" id="use-legacy" class="secondary">切换到老钥匙</button>
-        </div>
-        <p class="note" id="dk-result" role="status"></p>
-      </section>
+      </details>
     </div>
 
     <!-- Tab 3: 运行日志 -->
     <div id="view-logs" role="tabpanel" hidden>
       <section class="panel" aria-labelledby="logs-heading">
         <div class="bar">
-          <div>
+          <div style="display:flex;align-items:center;gap:8px">
             <h2 id="logs-heading">运行日志</h2>
-            <p class="label">内存保留最近 80 条；断电独立保留 20 条常规记录 + 15 条异常/失败记录（不被正常解锁顶掉）</p>
+            <span class="pill" id="logs-count" data-tone="muted">0 条</span>
           </div>
-          <span class="pill" id="logs-count" data-tone="muted">0 条</span>
+          <div style="display:flex;gap:6px">
+            <button type="button" id="logs-refresh" class="secondary sm">刷新</button>
+            <button type="button" id="logs-copy" class="secondary sm">复制</button>
+            <button type="button" id="logs-clear" class="secondary sm">清空</button>
+          </div>
         </div>
         <div class="filter-bar">
           <button type="button" class="chip" id="log-filter-all" data-active="true">全部</button>
-          <button type="button" class="chip" id="log-filter-err" data-active="false">异常/失败</button>
+          <button type="button" class="chip" id="log-filter-err" data-active="false">异常 / 失败</button>
           <button type="button" class="chip" id="log-filter-ble" data-active="false">蓝牙与自动</button>
           <button type="button" class="chip" id="log-filter-ctrl" data-active="false">控车与 4G</button>
         </div>
-        <div class="actions">
-          <button type="button" id="logs-refresh" class="sm">刷新日志</button>
-          <button type="button" id="logs-copy" class="secondary sm">复制日志</button>
-          <button type="button" id="logs-clear" class="secondary sm">清空日志</button>
-        </div>
         <p class="note" id="logs-result" role="status"></p>
         <div class="log-list" id="log-list"></div>
+        <p class="label" style="margin-top:10px;text-align:center">内存 80 条 · 断电留存 35 条</p>
       </section>
     </div>
 
     <!-- Tab 4: 系统设置 -->
     <div id="view-settings" role="tabpanel" hidden>
-      <section class="panel" aria-labelledby="boot-heading">
-        <div class="bar">
-          <h2 id="boot-heading">BOOT 按键</h2>
-          <span class="pill" id="boot-state" data-tone="muted">读取中</span>
-        </div>
+      <div class="settings-list" aria-labelledby="boot-heading">
         <form id="boot-form" action="/" method="post">
-          <label for="boot-short">
-            <span>短按<span class="label">1 秒内松开</span></span>
-            <select id="boot-short" disabled>
+          <label class="list-row" for="boot-short">
+            <span class="list-row-main"><span class="item-title">BOOT 短按</span><span class="item-desc">1 秒内松开</span></span>
+            <select id="boot-short" class="compact-select" disabled>
               <option value="wifi">开关 Wi-Fi</option>
               <option value="stay" selected>临时驻车</option>
               <option value="unlock">解锁车辆</option>
               <option value="lock">上锁车辆</option>
             </select>
           </label>
-          <label for="boot-long">
-            <span>长按<span class="label">按满 3 秒</span></span>
-            <select id="boot-long" disabled>
+          <label class="list-row" for="boot-long">
+            <span class="list-row-main"><span class="item-title">BOOT 长按</span><span class="item-desc">按满 3 秒触发</span></span>
+            <select id="boot-long" class="compact-select" disabled>
               <option value="wifi" selected>开关 Wi-Fi</option>
               <option value="stay">临时驻车</option>
               <option value="unlock">解锁车辆</option>
               <option value="lock">上锁车辆</option>
             </select>
           </label>
-          <p class="note">超过 1 秒、不满 3 秒松开无效。长按只触发一次。</p>
-          <p class="note" id="boot-doors" hidden>按键可独立触发。解锁和上锁都需要已配对手机靠近<span id="boot-near" style="white-space:nowrap"></span>，可用最近 4 秒的配对广播或最近 1.5 秒的连接信号。联动沿用「蓝牙 → 自动化设置」。<strong id="boot-plan"></strong></p>
-          <p class="unlock-notice" id="boot-warning" hidden>BOOT 未分配 Wi-Fi。关闭后，请用 USB 配网工具点「重新扫描」开启 Wi-Fi。</p>
-          <div class="actions">
-            <button type="submit" id="boot-save" disabled>保存按键</button>
-            <button type="button" class="secondary" id="boot-reset" disabled>恢复默认</button>
-          </div>
-          <p class="note" id="boot-result" role="status"></p>
+          <p class="list-note-box" id="boot-doors" hidden>按键可独立触发。解锁和上锁都需要已配对手机靠近<span id="boot-near" style="white-space:nowrap"></span>，可用最近 4 秒的配对广播或最近 1.5 秒的连接信号。联动沿用「蓝牙 → 自动化设置」。<strong id="boot-plan"></strong></p>
+          <p class="unlock-notice" id="boot-warning" hidden></p>
         </form>
-      </section>
-      <section class="panel" aria-labelledby="stay-heading">
-        <div class="bar">
-          <h2 id="stay-heading">临时驻留</h2>
-          <span class="pill" id="stay-saved">读取中</span>
-        </div>
-        <p class="note"><span id="stay-help-button"></span>驻留期间离车请手动锁车。</p>
         <form id="stay-form" action="/" method="post">
-          <label class="field-label" for="stay-minutes">驻留时长（分钟）</label>
-          <div class="duration-row">
-            <input id="stay-minutes" type="number" min="1" max="1440" step="1" inputmode="numeric"
-              value="30" required disabled aria-describedby="stay-help">
-            <button id="stay-save" type="submit" disabled>保存时长</button>
-          </div>
-          <p class="label" id="stay-help" style="margin-top:6px">默认 30 分钟，可设 1～1440 分钟。下次开启时生效，重启后保留设置。</p>
-          <p class="note" id="stay-result" role="status"></p>
-        </form>
-      </section>
-
-      <section class="panel" id="brightness-panel" aria-labelledby="brightness-heading" hidden>
-        <h2 id="brightness-heading">指示灯亮度</h2>
-        <form id="brightness-form" action="/" method="post">
-          <label for="tx-brightness">TX 灯 · Wi-Fi 开启<output id="tx-percent" for="tx-brightness"></output></label>
-          <input type="range" id="tx-brightness" min="0" max="100" step="1" disabled>
-          <label for="rgb-brightness">RGB 灯 · 临时驻留<output id="rgb-percent" for="rgb-brightness"></output></label>
-          <input type="range" id="rgb-brightness" min="0" max="100" step="1" disabled>
-          <p class="label">调到 0% 可关闭对应指示灯，不影响 Wi-Fi 和驻留功能。串口通信时 TX 灯仍可能闪烁。</p>
-          <div class="actions">
-            <button id="brightness-save" type="submit" disabled>保存亮度</button>
-            <span class="label" id="brightness-result" role="status"></span>
+          <div class="list-row">
+            <div class="list-row-main">
+              <span class="item-title" id="stay-heading">驻留时长</span>
+              <span id="stay-saved" hidden></span>
+              <span id="stay-help-button" hidden></span>
+            </div>
+            <div class="stay-inline">
+              <input id="stay-minutes" type="number" min="1" max="1440" step="1" inputmode="numeric"
+                value="30" required disabled aria-describedby="stay-help" aria-label="驻留时长（分钟）">
+              <span class="label">分钟</span>
+              <button id="stay-save" type="submit" class="secondary sm" disabled>保存</button>
+            </div>
           </div>
         </form>
-      </section>
-
-      <section class="panel" id="appearance-panel" aria-labelledby="appearance-heading" hidden>
-        <div class="bar">
-          <h2 id="appearance-heading">蓝牙标识</h2>
-          <span class="pill" id="appearance-saved"></span>
+        <div id="wifi-power-row" hidden>
+          <label class="list-row switch-row" for="wifi-power-up">
+            <span class="list-row-main">
+              <span class="item-title" id="wifi-power-title">断电恢复后自动开启 Wi-Fi</span>
+            </span>
+            <input id="wifi-power-up" type="checkbox" role="switch" aria-labelledby="wifi-power-title"
+              aria-describedby="wifi-power-hint" disabled>
+          </label>
         </div>
-        <form id="appearance-form" action="/" method="post">
-          <div class="appearance-grid" role="radiogroup" aria-label="蓝牙设备类型">
-            <label><input type="radio" name="appearance" value="960" disabled><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 7 12 10-6 5V2l6 5L6 17"/></svg>通用 HID</span></label>
-            <label><input type="radio" name="appearance" value="961" disabled><span><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="1.5" y="5" width="21" height="14" rx="2"/><path d="M5 9h.1M8.5 9h.1M12 9h.1M15.5 9h.1M19 9h.1M5 12h.1M8.5 12h.1M12 12h.1M15.5 12h.1M19 12h.1M8 15h8"/></svg>键盘</span></label>
-            <label><input type="radio" name="appearance" value="962" disabled><span><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v3"/></svg>鼠标</span></label>
-            <label><input type="radio" name="appearance" value="384" disabled><span><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="6.5" y="2" width="11" height="20" rx="3"/><circle cx="12" cy="9" r="2.5"/><path d="M10 15h.1M14 15h.1M10 18h.1M14 18h.1"/></svg>遥控器</span></label>
-            <label><input type="radio" name="appearance" value="576" disabled><span><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="7" r="5"/><path d="m9 8 2-1 5 2 6 6-7 7-6-6-2-5Z"/><circle cx="12" cy="12" r="1"/></svg>钥匙扣</span></label>
-            <label><input type="radio" name="appearance" value="964" disabled><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 5h10c3 0 4 3 5 11 .4 4-3 4-5 1l-2-2H9l-2 2c-2 3-5.4 3-5-1C3 8 4 5 7 5Z"/><path d="M6 10h4M8 8v4M15 11h.1M18 9h.1"/></svg>游戏手柄</span></label>
+        <div class="list-footer">
+          <span class="pill" id="boot-state" data-tone="muted">读取中</span>
+          <div class="list-footer-btns">
+            <button type="button" class="secondary sm" id="boot-reset" disabled>恢复默认</button>
+            <button type="submit" class="sm" id="boot-save" form="boot-form" disabled>保存按键设置</button>
           </div>
-          <p class="label">默认使用通用 HID。切换只改变设备类型，保留蓝牙名称和配对。手机可能沿用原图标。</p>
-          <div class="actions">
-            <button id="appearance-save" type="submit" disabled>保存标识</button>
-            <span class="label" id="appearance-result" role="status"></span>
+        </div>
+        <p class="list-feedback" id="boot-result" role="status"></p>
+        <p class="list-feedback" id="stay-result" role="status"></p>
+        <p class="list-feedback" id="wifi-power-result" role="status"></p>
+      </div>
+
+      <section class="panel" id="appearance-led-card" hidden>
+        <div id="appearance-panel" aria-labelledby="appearance-heading" hidden>
+          <div class="bar">
+            <h2 id="appearance-heading">手机端显示图标</h2>
+            <span class="pill" id="appearance-saved" data-tone="ok"></span>
           </div>
-        </form>
+          <form id="appearance-form" action="/" method="post">
+            <div class="appearance-grid" role="radiogroup" aria-label="蓝牙设备类型">
+              <label><input type="radio" name="appearance" value="960" disabled><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 7 12 10-6 5V2l6 5L6 17"/></svg>通用 HID</span></label>
+              <label><input type="radio" name="appearance" value="961" disabled><span><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="1.5" y="5" width="21" height="14" rx="2"/><path d="M5 9h.1M8.5 9h.1M12 9h.1M15.5 9h.1M19 9h.1M5 12h.1M8.5 12h.1M12 12h.1M15.5 12h.1M19 12h.1M8 15h8"/></svg>键盘</span></label>
+              <label><input type="radio" name="appearance" value="962" disabled><span><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v3"/></svg>鼠标</span></label>
+              <label><input type="radio" name="appearance" value="384" disabled><span><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="6.5" y="2" width="11" height="20" rx="3"/><circle cx="12" cy="9" r="2.5"/><path d="M10 15h.1M14 15h.1M10 18h.1M14 18h.1"/></svg>遥控器</span></label>
+              <label><input type="radio" name="appearance" value="576" disabled><span><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="7" r="5"/><path d="m9 8 2-1 5 2 6 6-7 7-6-6-2-5Z"/><circle cx="12" cy="12" r="1"/></svg>钥匙扣</span></label>
+              <label><input type="radio" name="appearance" value="964" disabled><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 5h10c3 0 4 3 5 11 .4 4-3 4-5 1l-2-2H9l-2 2c-2 3-5.4 3-5-1C3 8 4 5 7 5Z"/><path d="M6 10h4M8 8v4M15 11h.1M18 9h.1"/></svg>手柄</span></label>
+            </div>
+            <div class="compact-actions">
+              <span class="label" id="appearance-result" role="status"></span>
+              <button id="appearance-save" type="submit" class="sm" disabled>保存标识</button>
+            </div>
+          </form>
+        </div>
+
+        <div id="brightness-panel" aria-labelledby="brightness-heading" hidden>
+          <span id="brightness-heading" hidden>指示灯亮度</span>
+          <form id="brightness-form" action="/" method="post">
+            <label for="tx-brightness">TX 灯 · Wi-Fi 开启<output id="tx-percent" for="tx-brightness"></output></label>
+            <input type="range" id="tx-brightness" min="0" max="100" step="1" disabled>
+            <label for="rgb-brightness">RGB 灯 · 临时驻留（橙色）<output id="rgb-percent" for="rgb-brightness"></output></label>
+            <input type="range" id="rgb-brightness" min="0" max="100" step="1" disabled>
+            <div class="compact-actions">
+              <span class="label" id="brightness-result" role="status"></span>
+              <button id="brightness-save" type="submit" class="sm" disabled>保存亮度</button>
+            </div>
+          </form>
+        </div>
       </section>
 
-      <section class="panel" aria-labelledby="gateway-heading">
+      <section class="panel" id="gateway-panel" aria-labelledby="gateway-heading">
         <div class="bar">
           <div>
             <h2 id="gateway-heading">网关设置</h2>
@@ -699,61 +909,97 @@
         <p class="note" id="config-result" role="status"></p>
       </section>
 
-      <section class="panel" aria-labelledby="wifi-heading">
-        <div class="bar">
-          <div>
-            <h2 id="wifi-heading">局域网接入</h2>
-            <p class="label" id="wifi-ssid">未连接路由器</p>
+      <div class="settings-list" aria-labelledby="wifi-heading">
+        <div class="list-row">
+          <div class="list-row-main">
+            <span class="item-title" id="wifi-heading">局域网 Wi-Fi</span>
+            <span class="item-desc" id="wifi-ssid">未连接路由器</span>
+            <span class="item-desc endpoint" id="wifi-address" hidden>地址 <a id="wifi-url"></a></span>
           </div>
           <span class="pill" id="wifi-state" data-tone="muted">读取中</span>
         </div>
-        <p class="endpoint wifi-address" id="wifi-address" hidden>局域网地址 <a id="wifi-url"></a></p>
-        <details id="lan-credentials" hidden>
-          <summary>查看局域网登录口令</summary>
-          <p style="margin-top:8px">用户名 <code>admin</code>　口令 <code id="lan-code"></code></p>
+        <details class="list-fold" id="wifi-config-fold" hidden>
+          <summary><span>连接或更换 2.4 GHz 路由器 Wi-Fi</span><span>▾</span></summary>
+          <div class="list-fold-body">
+            <form id="wifi-form" action="/" method="post" hidden>
+              <div class="grid-2">
+                <div>
+                  <label class="field-label" style="margin-top:0" for="wifi-name">2.4 GHz Wi‑Fi 名称</label>
+                  <input id="wifi-name" maxlength="32" autocomplete="off" required>
+                </div>
+                <div>
+                  <label class="field-label" style="margin-top:0" for="wifi-password">Wi‑Fi 密码</label>
+                  <input id="wifi-password" type="password" minlength="8" maxlength="64" autocomplete="off" required>
+                </div>
+              </div>
+              <p class="label" style="margin-top:6px">连接成功后自动保存，开发板热点继续保持可用。</p>
+              <div class="actions">
+                <button type="submit" class="sm">连接 Wi‑Fi</button>
+                <button type="button" id="forget" class="secondary sm" disabled>忘记网络</button>
+              </div>
+            </form>
+          </div>
         </details>
-        <p class="note" id="hotspot-wifi" hidden>连接开发板热点（192.168.4.1）后可修改 Wi‑Fi 设置。</p>
-        <form id="wifi-form" action="/" method="post" hidden>
-          <div class="grid-2">
-            <div>
-              <label class="field-label" for="wifi-name">2.4 GHz Wi‑Fi 名称</label>
-              <input id="wifi-name" maxlength="32" autocomplete="off" required>
-            </div>
-            <div>
-              <label class="field-label" for="wifi-password">Wi‑Fi 密码</label>
-              <input id="wifi-password" type="password" minlength="8" maxlength="64" autocomplete="off" required>
-            </div>
+        <details class="list-fold" id="lan-credentials" hidden>
+          <summary><span>查看局域网登录口令</span><span>▾</span></summary>
+          <div class="list-fold-body">
+            <p>用户名 <code>admin</code>　口令 <code id="lan-code"></code></p>
           </div>
-          <p class="label" style="margin-top:6px">连接成功后自动保存，开发板热点继续保持可用。</p>
-          <div class="actions">
-            <button type="submit">连接 Wi‑Fi</button>
-            <button type="button" id="forget" class="secondary" disabled>忘记网络</button>
+        </details>
+        <p class="list-note-box" id="hotspot-wifi" hidden>连接开发板热点（192.168.4.1）后可修改 Wi‑Fi 设置。</p>
+        <div class="list-row no-border">
+          <div class="list-row-main">
+            <span class="item-title">省电模式</span>
+            <span class="item-desc">关闭热点与局域网，蓝牙独占</span>
+            <span id="wifi-boot-help" hidden></span>
           </div>
-        </form>
-        <div class="actions">
-          <button type="button" id="wifi-radio-off" class="secondary sm">关闭板载 Wi‑Fi（省电 / 蓝牙独占）</button>
+          <button type="button" id="wifi-radio-off" class="danger sm">关闭 Wi‑Fi</button>
         </div>
-        <p class="label" id="wifi-boot-help" style="margin-top:6px"></p>
-        <p class="note" id="wifi-result" role="status"></p>
-      </section>
+        <p class="list-feedback" id="wifi-result" role="status"></p>
+      </div>
 
       <section class="panel" aria-labelledby="ota-heading">
-        <h2 id="ota-heading">固件升级 (OTA)</h2>
-        <dl class="metrics" style="margin-top:12px">
+        <div class="bar">
+          <h2 id="ota-heading">固件升级 (OTA)</h2>
+        </div>
+        <dl class="ota-metrics">
           <div class="metric"><dt>当前分区</dt><dd id="ota-partition">—</dd></div>
           <div class="metric"><dt>备用分区</dt><dd id="ota-target">—</dd></div>
           <div class="metric"><dt>固件版本</dt><dd id="ota-version">—</dd></div>
           <div class="metric"><dt>编译时间</dt><dd id="ota-compiled-at">—</dd></div>
         </dl>
-        <div class="actions">
-          <label class="field-label" for="ota-file">应用固件 (.bin)</label>
+        <label class="ota-drop" for="ota-file">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 16V4m0 0-4 4m4-4 4 4"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+          <span class="ota-drop-title" id="ota-file-name">选择 .bin 固件文件</span>
+          <span class="label">保留 Wi-Fi、钥匙与蓝牙绑定</span>
           <input id="ota-file" type="file" accept=".bin">
-          <button type="button" id="ota-upload" disabled>上传并升级</button>
+        </label>
+        <div class="actions">
+          <button type="button" id="ota-upload" class="btn-block sm" disabled>上传并升级</button>
         </div>
         <p class="note" id="ota-result" role="status"></p>
       </section>
     </div>
   </main>
+
+  <nav class="tabs-wrap" aria-label="功能分区">
+    <div class="shell">
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab" id="tab-overview" role="tab" aria-selected="true" aria-controls="view-overview">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="11" width="8" height="10" rx="2"/><rect x="3" y="14" width="8" height="7" rx="2"/></svg>总览
+        </button>
+        <button type="button" class="tab" id="tab-ble" role="tab" aria-selected="false" aria-controls="view-ble">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m7 7 10 10-5 4V3l5 4L7 17"/></svg>蓝牙
+        </button>
+        <button type="button" class="tab" id="tab-logs" role="tab" aria-selected="false" aria-controls="view-logs">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h8M4 6h.01M4 12h.01M4 18h.01"/></svg>日志
+        </button>
+        <button type="button" class="tab" id="tab-settings" role="tab" aria-selected="false" aria-controls="view-settings">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1Z"/></svg>设置
+        </button>
+      </div>
+    </div>
+  </nav>
 
   <script>
     'use strict';
@@ -775,6 +1021,50 @@
       byId('tab-' + name).addEventListener('click', () => selectTab(name));
     }
     byId('goto-ble').addEventListener('click', () => selectTab('ble'));
+    if (byId('shortcut-car')) byId('shortcut-car').addEventListener('click', () => selectTab('ble'));
+    if (byId('shortcut-boot')) byId('shortcut-boot').addEventListener('click', () => selectTab('settings'));
+
+    const LOCK_SVG = '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+    const UNLOCK_SVG = '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 7.6-1.7"/></svg>';
+    const PHONE_SVG = '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 18h.01"/></svg>';
+    const CAR_SVG = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 14 6.5 9a2 2 0 0 1 1.9-1.4h7.2a2 2 0 0 1 1.9 1.4L19 14"/><rect x="3" y="14" width="18" height="5" rx="2"/><circle cx="7" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/></svg>';
+    const nearSegItems = ['1', '2', '3'].map(v => [v, byId('near-seg-' + v)]).filter(([, el]) => Boolean(el));
+    function syncThresholdSummary() {
+      const el = byId('auto-threshold-summary');
+      if (!el) return;
+      const near = byId('auto-near').value || '-85';
+      const far = byId('auto-far').value || '-90';
+      const cd = byId('auto-cooldown').value || '30';
+      const n = byId('auto-near-samples').value || '1';
+      el.textContent = near + ' / ' + far + ' · ' + cd + 's · ' + n + '包';
+    }
+    function syncAutoVisibility() {
+      if (byId('auto-unlock-extras')) byId('auto-unlock-extras').hidden = !byId('auto-unlock').checked;
+      const lockOn = Boolean(byId('auto-lock').checked);
+      if (byId('auto-lock-extras')) byId('auto-lock-extras').hidden = !lockOn;
+      const powerOn = Boolean(byId('auto-power').checked);
+      const winOn = Boolean(byId('auto-windows').checked);
+      if (byId('power-cmd-row')) byId('power-cmd-row').hidden = !powerOn;
+      if (byId('lock-step-row')) byId('lock-step-row').hidden = !powerOn && !winOn;
+    }
+    function syncNearSeg() {
+      const cur = String(byId('auto-near-samples').value || '1');
+      for (const [v, btn] of nearSegItems) btn.dataset.active = v === cur ? 'true' : 'false';
+      syncThresholdSummary();
+    }
+    for (const [v, btn] of nearSegItems) {
+      btn.addEventListener('click', () => {
+        if (btn.disabled) return;
+        byId('auto-near-samples').value = v;
+        syncNearSeg();
+      });
+    }
+    for (const fieldId of ['auto-near', 'auto-far', 'auto-cooldown']) {
+      byId(fieldId).addEventListener('input', syncThresholdSummary);
+    }
+    function syncControlBox() {
+      if (byId('control-box')) byId('control-box').dataset.tone = byId('control-state').dataset.tone || 'muted';
+    }
 
     const fields = [
       ['elecPercent', '电量', '%'], ['oilPercent', '油量', '%'],
@@ -799,7 +1089,7 @@
     }
     const networkText = {
       waiting_token: '等待令牌', registering: '4G 注册中', dialing: '4G 拨号中',
-      syncing_clock: '校时中', online: '4G 已连接', reconnecting: '4G 重连中', stopped: '已停止', disabled: '纯蓝牙模式'
+      syncing_clock: '校时中', online: '4G 已连接', reconnecting: '4G 重连中', stopped: '已停止', disabled: '在线 · 纯蓝牙'
     };
     const resultText = {
       idle: '', refreshing: '正在向网关读取车况…', fresh: '刷新完成',
@@ -896,22 +1186,22 @@
       ble_ctrl_rejected: '车机拒绝执行该动作。'
     };
     const bleDetailText = {
-      ble_unavailable: '蓝牙模块正在初始化',
-      unbound: '尚未绑定设备，推荐用手机系统蓝牙配对或扫描固定 MAC 设备',
-      auto_disabled: '已绑定设备，自动控车未开启（尚未发现信号）',
-      monitoring_only: '自动控车未开启（实时信号监测中）',
-      auto_busy: '正在处理自动控车，请等待结果',
-      retrying: '指令尚未发出，正在等待重新核实信号和设备状态',
-      monitor_paused: '蓝牙采样暂时暂停，暂停时间不计入失联时长',
-      stay_mode: '临时驻留中，继续监测手机信号，失联也不会自动锁车',
-      searching: '尚未发现已绑定设备，持续监测中',
-      between_thresholds: '处于靠近与远离阈值之间',
-      auto_unlock_off: '靠近自动解锁已关闭',
-      auto_lock_off: '远离自动锁车已关闭',
-      handled_near: '已进入靠近范围。持续靠近不会重复解锁，请核对最近事件',
-      handled_far: '已确认远离，锁车结果请查看最近操作',
-      confirming_near: '已达到靠近阈值，正在确认稳定信号',
-      confirming_far: '已达到远离阈值，正在确认稳定信号'
+      ble_unavailable: '蓝牙初始化中',
+      unbound: '请开启配对或扫描添加',
+      auto_disabled: '自动控车未开启',
+      monitoring_only: '仅监测信号',
+      auto_busy: '正在执行自动控车…',
+      retrying: '正在核实信号重试…',
+      monitor_paused: '蓝牙采样暂停中',
+      stay_mode: '临时驻留中，暂停自动锁车',
+      searching: '持续监测已绑定设备…',
+      between_thresholds: '处于近远阈值之间',
+      auto_unlock_off: '靠近解锁已关闭',
+      auto_lock_off: '远离锁车已关闭',
+      handled_near: '已进入靠近区间',
+      handled_far: '已确认远离',
+      confirming_near: '确认靠近信号…',
+      confirming_far: '确认远离信号…'
     };
     const addrTypeText = {
       public: '固定MAC',
@@ -977,11 +1267,13 @@
     let bleKeyName = '';
     let bleBoundAddress = '';
     let boundDevices = [];
+    let deviceRows = [];
     let bleFull = false;
     let bleDevices = [];
     let lastBleConfigKey = '';
     let savedStayMinutes = null;
     let savedBoot = null;
+    let savedWifiPowerUp = null;
     let bootPolicy = {};
     let bootCloudOnly = false;
     let brightnessEditing = false;
@@ -1022,8 +1314,14 @@
       byId('ble-scan').disabled = mutationInProgress || blePairing || !bleReady || (bleFull && !bleScanning);
       byId('ble-manual-form').querySelector('button').disabled = mutationInProgress || bleFull;
       byId('ble-bound-list').querySelectorAll('button,input').forEach(btn => btn.disabled = mutationInProgress);
+      for (const row of deviceRows) {
+        row.carBox.disabled = mutationInProgress || otaBusy || otaRebooting || blePairing;
+        row.mode.disabled = !row.current.hasIrk || row.carBox.disabled;
+        if (row.editBtn) row.editBtn.disabled = row.carBox.disabled;
+      }
       byId('ble-list').querySelectorAll('button').forEach(btn => btn.disabled = mutationInProgress || bleFull);
       byId('auto-save').disabled = mutationInProgress;
+      for (const [, btn] of nearSegItems) btn.disabled = mutationInProgress;
       byId('stay-minutes').disabled = byId('stay-save').disabled =
         savedStayMinutes === null || mutationInProgress || otaBusy || otaRebooting;
       const bootLocked = !savedBoot || mutationInProgress || otaBusy || otaRebooting;
@@ -1036,6 +1334,7 @@
       for (const option of appearanceOptions) option.disabled = appearanceLocked;
       byId('appearance-save').disabled = appearanceLocked || savedAppearance.checked;
       byId('wifi-radio-off').disabled = bootLocked;
+      byId('wifi-power-up').disabled = savedWifiPowerUp === null || mutationInProgress || otaBusy || otaRebooting;
       byId('ota-file').disabled = locked || legacyBusy;
       byId('ota-upload').disabled = byId('ota-file').disabled || !otaTarget;
     }
@@ -1164,6 +1463,7 @@
         }
         byId('control-state').textContent = '提交结果未知';
         byId('control-state').dataset.tone = 'warn';
+        syncControlBox();
         byId('control-result').textContent = '请先核对车辆实际状态。';
         return;
       }
@@ -1202,6 +1502,7 @@
         byId('control-state').dataset.tone = 'muted';
         detail = action + '指令已收到车机回执，实际锁态待确认。';
       }
+      syncControlBox();
       if (control.message) detail = detail ? detail + ' ' + control.message : control.message;
       if (action && !detail) detail = action + ' · ' + (controlStates[state] || '状态未知');
       if (control.rejectCode === 0x41 && state === 'blocked') {
@@ -1279,11 +1580,18 @@
       return '';
     }
 
+    function syncAppearanceCard() {
+      const bothHidden = byId('appearance-panel').hidden && byId('brightness-panel').hidden;
+      if (byId('appearance-led-card')) byId('appearance-led-card').hidden = bothHidden;
+      if (byId('appearance-led-sec')) byId('appearance-led-sec').hidden = bothHidden;
+    }
+
     function renderAppearance(appearance) {
       savedAppearance = appearanceOptions.find(option => Number(option.value) === appearance);
       byId('appearance-panel').hidden = !savedAppearance;
+      syncAppearanceCard();
       if (!savedAppearance) return;
-      byId('appearance-saved').textContent = '当前 · ' + savedAppearance.parentElement.textContent.trim();
+      byId('appearance-saved').textContent = savedAppearance.parentElement.textContent.trim();
       if (!appearanceEditing) savedAppearance.checked = true;
     }
 
@@ -1298,6 +1606,7 @@
     function renderBrightness(ble) {
       const available = validBrightness(ble?.txBrightness) && validBrightness(ble?.rgbBrightness);
       byId('brightness-panel').hidden = !available;
+      syncAppearanceCard();
       if (!available || brightnessEditing) return;
       byId('tx-brightness').value = String(ble.txBrightness);
       byId('rgb-brightness').value = String(ble.rgbBrightness);
@@ -1311,18 +1620,44 @@
       if (savedBoot?.short === action) return savedBoot.long === action ? '短按 BOOT 或长按 3 秒' : '短按 BOOT';
       return savedBoot?.long === action ? '长按 BOOT 3 秒' : '';
     }
-    function wifiRecovery() {
-      const gesture = bootGesture('wifi');
-      return gesture ? gesture + '可重新开启。' : '请用 USB 配网工具点「重新扫描」开启 Wi-Fi。';
+    function wifiRecovery(gesture = bootGesture('wifi')) {
+      const manual = gesture ? gesture + '可重新开启。' : '可用 USB 配网工具点「重新扫描」开启 Wi-Fi。';
+      return savedWifiPowerUp ? '重新上电时会自动开启 Wi-Fi。' + manual : manual;
     }
+    function renderWifiPowerUp(value) {
+      if (mutationInProgress) return;
+      const saved = typeof value === 'boolean' ? value : null;
+      if (saved !== savedWifiPowerUp) byId('wifi-power-result').textContent = '';
+      savedWifiPowerUp = saved;
+      byId('wifi-power-row').hidden = saved === null;
+      byId('wifi-power-up').checked = saved === true;
+    }
+    const bootShortNames = { wifi: 'Wi-Fi', stay: '驻车', unlock: '解锁', lock: '上锁' };
     function showBootChoice() {
       const values = [byId('boot-short').value, byId('boot-long').value];
       const changed = bootChanged();
       byId('boot-state').textContent = !savedBoot ? '未读取' : changed ? '未保存' :
         savedBoot.short === 'stay' && savedBoot.long === 'wifi' ? '默认设置' : '已保存';
       byId('boot-state').dataset.tone = !savedBoot ? 'muted' : changed ? 'warn' : 'ok';
+      const sBoot = byId('shortcut-boot-state'), sBootPill = byId('shortcut-boot-pill');
+      if (sBoot && sBootPill) {
+        if (!savedBoot) {
+          sBoot.textContent = '读取中';
+          sBootPill.textContent = '—';
+          sBootPill.dataset.tone = 'muted';
+        } else {
+          sBoot.textContent = (bootShortNames[savedBoot.short] || savedBoot.short) + ' / ' +
+            (bootShortNames[savedBoot.long] || savedBoot.long);
+          sBootPill.textContent = savedBoot.short === 'stay' && savedBoot.long === 'wifi' ? '默认' : '自定义';
+          sBootPill.dataset.tone = 'ok';
+        }
+      }
       byId('boot-doors').hidden = !savedBoot || !(values.includes('unlock') || values.includes('lock'));
       byId('boot-warning').hidden = !savedBoot || values.includes('wifi');
+      if (!byId('boot-warning').hidden)
+        byId('boot-warning').textContent = 'BOOT 未分配 Wi-Fi。关闭后，' + wifiRecovery('');
+      byId('wifi-boot-help').textContent = !savedBoot ? '' :
+        (savedWifiPowerUp ? '' : 'Wi-Fi 开关状态断电后保留。') + '关闭后，' + wifiRecovery();
       const plan = [];
       if (values.includes('unlock'))
         plan.push(bootPolicy.autoUnlock && bootPolicy.autoUnlockAc ? '解锁 → 开空调' : '解锁');
@@ -1340,7 +1675,7 @@
       const valid = ['wifi', 'stay', 'unlock', 'lock'];
       if (!valid.includes(tap) || !valid.includes(hold)) {
         savedBoot = null;
-        byId('stay-exit').textContent = byId('stay-help-button').textContent = byId('wifi-boot-help').textContent = '';
+        byId('stay-exit').textContent = byId('stay-help-button').textContent = '';
         showBootChoice();
         return;
       }
@@ -1354,14 +1689,13 @@
       byId('stay-exit').textContent = stay ? stay + '可提前退出。' : '到时自动退出。若要提前退出，请先给 BOOT 分配临时驻车。';
       byId('stay-help-button').textContent = stay ? stay + '切换临时驻车，暂停或恢复自动控车。' :
         '如需使用临时驻留，请在上方选择「临时驻车」并保存。';
-      byId('wifi-boot-help').textContent = 'Wi-Fi 开关状态断电后保留。关闭后，' + wifiRecovery();
       showBootChoice();
     }
     let stayDeadline = 0;
     function showStayMinutes(minutes) {
       if (minutes === savedStayMinutes) return;
       savedStayMinutes = minutes;
-      byId('stay-saved').textContent = '已设 ' + minutes + ' 分钟';
+      if (byId('stay-saved')) byId('stay-saved').textContent = '已设 ' + minutes + ' 分钟';
       byId('stay-minutes').value = String(minutes);
     }
     function renderStayTime() {
@@ -1370,6 +1704,221 @@
       byId('stay-left').textContent = remaining > 0 ?
         '剩余 ' + Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0') :
         '正在确认是否已退出';
+    }
+
+    function deviceTime(ms) {
+      if (!Number.isFinite(ms) || ms < 0) return '暂无';
+      if (ms < 1000) return Math.floor(ms) + ' 毫秒';
+      if (ms < 60000) return (ms / 1000).toFixed(1) + ' 秒';
+      if (ms < 3600000) return Math.floor(ms / 60000) + ' 分 ' + Math.floor(ms / 1000) % 60 + ' 秒';
+      return Math.floor(ms / 3600000) + ' 小时 ' + Math.floor(ms / 60000) % 60 + ' 分';
+    }
+
+    function createDeviceRow(device, index) {
+      const make = (tag, cls, text) => {
+        const el = document.createElement(tag);
+        if (cls) el.className = cls;
+        if (text) el.textContent = text;
+        return el;
+      };
+      const row = make('div', 'ble-row');
+      const info = make('div', 'ble-info');
+      info.style.overflowWrap = 'anywhere';
+      const titleRow = make('div', 'title-row');
+      const titleWrap = make('span', 'title-wrap');
+      const name = make('strong');
+      const editBtn = make('button', 'edit-ico');
+      editBtn.type = 'button';
+      editBtn.setAttribute('aria-label', '修改设备' + (index + 1) + '名称');
+      editBtn.title = '修改设备备注名';
+      editBtn.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+      titleWrap.append(name, editBtn);
+      const irkTag = make('span', 'pill', 'IRK');
+      titleRow.append(titleWrap, irkTag);
+      const editBox = make('div', 'inline-edit');
+      editBox.hidden = true;
+      const nameInput = make('input');
+      nameInput.type = 'text';
+      nameInput.maxLength = 64;
+      nameInput.placeholder = '输入设备备注名';
+      nameInput.setAttribute('aria-label', '设备' + (index + 1) + '名称输入框');
+      const saveNameBtn = make('button', 'mini-act save');
+      saveNameBtn.type = 'button';
+      saveNameBtn.title = '保存名称';
+      saveNameBtn.setAttribute('aria-label', '保存名称');
+      saveNameBtn.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>';
+      const cancelNameBtn = make('button', 'mini-act cancel');
+      cancelNameBtn.type = 'button';
+      cancelNameBtn.title = '取消修改';
+      cancelNameBtn.setAttribute('aria-label', '取消修改');
+      cancelNameBtn.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+      editBox.append(nameInput, saveNameBtn, cancelNameBtn);
+      const signal = make('div', 'device-signal');
+      info.append(titleRow, editBox, signal);
+      const remove = make('button', 'secondary sm', '移除');
+      remove.type = 'button';
+      const stats = make('details', 'device-stats');
+      const summary = make('summary');
+      const metrics = make('div');
+      stats.append(summary, metrics);
+      const modeRow = make('label', 'device-mode');
+      const mode = make('select');
+      mode.setAttribute('aria-label', '设备' + (index + 1) + '感应模式');
+      for (const [value, label] of [['hybrid', '自动混合'], ['irk_only', '纯 IRK 广播']]) {
+        const option = make('option', '', label);
+        option.value = value;
+        mode.append(option);
+      }
+      modeRow.append(make('span', '', '感应模式'), mode);
+      const note = make('div', 'device-mode-note');
+      const carRow = make('label', 'car-role');
+      const carBox = make('input');
+      carBox.type = 'checkbox';
+      carBox.setAttribute('aria-label', '设为车机蓝牙，设备' + (index + 1) + '，' + device.mac);
+      carRow.append(make('span', '', '设为车机蓝牙（不触发解锁）'), carBox);
+      const devIcon = make('div', 'dev-ico');
+      devIcon.setAttribute('aria-hidden', 'true');
+      row.append(info, remove, modeRow, note, carRow, stats, devIcon);
+      const view = {row, current: device, modeRow, mode, carBox, name, editBtn, titleRow, editBox, nameInput, irkTag, signal, summary, metrics, note, devIcon};
+      const closeEdit = () => {
+        editBox.hidden = true;
+        titleRow.hidden = false;
+      };
+      const commitRename = async () => {
+        if (mutationInProgress || deviceRows[index] !== view) return;
+        const nextName = nameInput.value.trim();
+        if (!nextName) {
+          byId('ble-device-result').textContent = '请输入有效的设备名称。';
+          return;
+        }
+        const d = view.current;
+        if (nextName === d.name) { closeEdit(); return; }
+        const ok = await send('/api/ble/rename', JSON.stringify({ mac: d.mac, name: nextName }),
+          '设备' + (index + 1) + ' 已更名为「' + nextName + '」。', 'ble-device-result');
+        if (ok) {
+          closeEdit();
+          await update(true);
+        }
+      };
+      editBtn.addEventListener('click', () => {
+        if (editBtn.disabled) return;
+        nameInput.value = view.current.name || '';
+        titleRow.hidden = true;
+        editBox.hidden = false;
+        nameInput.focus?.();
+        nameInput.select?.();
+      });
+      cancelNameBtn.addEventListener('click', closeEdit);
+      saveNameBtn.addEventListener('click', commitRename);
+      nameInput.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); commitRename(); }
+        else if (e.key === 'Escape') closeEdit();
+      });
+      remove.addEventListener('click', () => {
+        const d = view.current;
+        if (window.confirm('确认移除 ' + d.name + '（' + d.mac + '）？'))
+          send('/api/ble/unbind', JSON.stringify({ mac: d.mac }), '设备已移除。', 'ble-result');
+      });
+      carBox.addEventListener('change', async () => {
+        const d = view.current;
+        const car = carBox.checked;
+        // Keep the saved role visible until the user confirms and the board accepts it.
+        carBox.checked = Boolean(d.car);
+        if (carBox.disabled || car === carBox.checked || deviceRows[index] !== view) return;
+        const question = car ? '确认设为车机蓝牙？' : '确认取消车机标记？';
+        let impact = car ?
+          '请只标记车辆中控。该设备将不能授权解锁，在场时会阻止自动锁车和 BOOT 上锁。' :
+          '恢复为普通设备后，靠近时可能触发自动解锁。如果这是车辆中控，请保留车机标记。';
+        if (car && !boundDevices.some(other => other.mac !== d.mac && !other.car))
+          impact += '\n这是最后一台普通设备，标记后将停用靠近解锁和开空调联动。';
+        if (!window.confirm(question + '\n' + name.textContent + '\n' + d.mac + '\n\n' + impact)) return;
+
+        const ok = await send('/api/ble/role', JSON.stringify({ mac: d.mac, car }),
+          '设备' + (index + 1) + (car ? ' 已设为车机蓝牙。' : ' 已恢复为普通设备。'), 'ble-device-result');
+        carBox.checked = ok ? car : Boolean(view.current.car);
+        if (ok) await update(true);
+      });
+      mode.addEventListener('change', async () => {
+        const value = mode.value;
+        if (!view.current.hasIrk || mutationInProgress) {
+          mode.value = view.current.mode || 'hybrid';
+          return;
+        }
+        const label = value === 'irk_only' ? '纯 IRK 广播，保留配对并释放连接' : '自动混合，允许蓝牙回连';
+        const ok = await send('/api/ble/device-mode', JSON.stringify({ mac: device.mac, mode: value }),
+          '设备' + (index + 1) + ' 已切换为' + label + '。', 'ble-device-result');
+        if (!ok) mode.value = view.current.mode || 'hybrid';
+        else await update(true);
+      });
+      return view;
+    }
+
+    function renderBoundDevices(ble) {
+      const capacity = byId('ble-capacity');
+      capacity.textContent = Number.isInteger(ble.phoneLimit) ?
+        '手机 ' + ble.phoneLinks + '/' + ble.phoneLimit +
+        (ble.carLimit ? ' · 车机 ' + ble.carLinks + '/' + ble.carLimit : '') + ' · 控车预留 1' : '';
+      // Only rebuild on identity/order changes. A status poll must not collapse
+      // diagnostics or steal focus from an open native selector.
+      if (deviceRows.length !== boundDevices.length || deviceRows.some((v, i) => v.current.mac !== boundDevices[i].mac)) {
+        deviceRows = boundDevices.map(createDeviceRow);
+        byId('ble-bound-list').replaceChildren(...deviceRows.map(v => v.row));
+      }
+      const sources = {connected: '连接信号', irk_hw: 'IRK 硬件解析', irk_rpa: 'IRK 软件解析', direct: '固定地址广播'};
+      deviceRows.forEach((v, i) => {
+        const d = v.current = boundDevices[i];
+        const passive = d.mode === 'irk_only';
+        const title = d.car && (!d.name || d.name === '已配对手机') ? '车机蓝牙' : (d.name || '未命名设备');
+        v.name.textContent = '设备' + (i + 1) + ' · ' + title;
+        v.irkTag.textContent = d.car ? '车机角色' : 'IRK';
+        v.irkTag.hidden = !d.car && !d.hasIrk;
+        v.devIcon.innerHTML = d.car ? CAR_SVG : PHONE_SVG;
+        const position = d.car ? (d.carConnected ? '车机已连接' : d.visible ? '车机在场' : '车机不在场') :
+          d.state === 'NEAR' ? '车旁' : d.state === 'FAR' ? '远离' : '确认中';
+        v.signal.dataset.live = Number.isFinite(d.rssi) || d.carConnected || d.visible ? 'true' : 'false';
+        v.signal.textContent = Number.isFinite(d.rssi) ? position + ' · ' + d.rssi + ' dBm' :
+          d.car ? '在场时暂停自动锁车 · ' + position : d.connected ? '已连接，等待读取信号' :
+          d.signalSource ? '信号已超时' : '尚未收到信号';
+        const source = sources[d.signalSource];
+        const last = source && d.sampleAgeMs >= 0 ? source + ' · ' + deviceTime(d.sampleAgeMs) + '前' : '等待首个信号';
+        v.summary.textContent = d.connected && d.signalSource === 'connected' ?
+          '已连接 · ' + deviceTime(d.sampleAgeMs) + '前更新' :
+          (d.connected ? '已连接' : passive ? '仅监听' : '未连接') + ' · ' + last;
+        const timeout = ble.signalTimeoutSeconds || ble.signalTimeout;
+        const previous = !d.connected && !d.visible && Boolean(d.signalSource);
+        v.metrics.textContent = (d.hasIrk ?
+          (previous ? '上轮' : '本轮') + ' IRK 命中 ' + (d.irkHits || 0) + ' 次\n最近广播　' +
+          (d.irkHits ? deviceTime(d.lastIrkAgeMs) + '前' : '未收到') +
+          '\n最长间隔　' + (d.irkHits > 1 ? deviceTime(d.maxIrkGapMs) : '暂无') +
+          (timeout ? '\n失联超时　' + timeout + ' 秒' : '') +
+          (passive ? '\n失联后再次收到广播，从 1 次开始。' : '\n每次连接成功或失联后恢复，重新计数。') :
+          '固定地址绑定。通过配对模式绑定后才能使用 IRK。') + '\nMAC　' + d.mac;
+        if (!mutationInProgress) {
+          if (v.mode.value !== (d.mode || 'hybrid')) v.mode.value = d.mode || 'hybrid';
+          v.carBox.checked = Boolean(d.car);
+        }
+        v.modeRow.hidden = Boolean(d.car);
+        v.mode.disabled = !d.hasIrk || mutationInProgress || otaBusy || blePairing;
+        const full = !d.connected && (d.car ? ble.carLinks >= ble.carLimit : ble.phoneLinks >= ble.phoneLimit);
+        v.note.className = 'device-mode-note' + (passive && !d.visible ? ' warn' : '');
+        v.note.textContent = d.car ? '' : !d.hasIrk ? '未保存 IRK，请先通过配对模式绑定。' :
+          passive ? '不保持连接，广播间隔过长可能被判为离开，建议先开启演练。' :
+          full ? '这类设备的连接名额已满，仍在监听 IRK 广播。' : '';
+      });
+      const carDev = boundDevices.find(d => d.car);
+      const sCarState = byId('shortcut-car-state'), sCarName = byId('shortcut-car-name');
+      if (sCarState && sCarName) {
+        if (!carDev) {
+          sCarState.textContent = '未配置';
+          sCarName.textContent = '去设置';
+          sCarName.dataset.tone = 'muted';
+        } else {
+          const carTitle = !carDev.name || carDev.name === '已配对手机' ? '车机蓝牙' : carDev.name;
+          sCarState.textContent = carDev.carConnected ? '车机在线' : carDev.visible ? '车机在场' : '已离线';
+          sCarName.textContent = carTitle;
+          sCarName.dataset.tone = (carDev.carConnected || carDev.visible) ? 'ok' : 'muted';
+        }
+      }
     }
 
     function renderBle(data) {
@@ -1422,81 +1971,34 @@
       byId('quick-ble-name').textContent = carPresent && !Number.isFinite(ble.rssi) ?
         '车机在场' : (bleBoundAddress ? (ble.name || bleBoundAddress) : '');
 
-      byId('ble-bound-title').textContent = '已绑定设备（' + boundDevices.length + ' / ' + (ble.maxDevices || 4) + '）';
+      byId('ble-bound-title').textContent = '蓝牙感应与设备（' + boundDevices.length + ' / ' + (ble.maxDevices || 4) + '）';
       byId('ble-full').hidden = !bleFull;
-      const list = byId('ble-bound-list');
-      list.replaceChildren();
-      for (const d of boundDevices) {
-        const row = document.createElement('div');
-        row.className = 'ble-row';
-        const info = document.createElement('div');
-        info.style.minWidth = '0';
-        info.style.overflowWrap = 'anywhere';
-        const name = document.createElement('strong');
-        name.textContent = d.car && (!d.name || d.name === '已配对手机') ? '车机蓝牙' : (d.name || '未命名设备');
-        info.append(name);
-        if (d.hasIrk) {
-          const tag = document.createElement('span');
-          tag.className = 'pill';
-          tag.textContent = 'IRK';
-          info.append(' ', tag);
-        }
-        const mac = document.createElement('div');
-        mac.className = 'label';
-        mac.textContent = d.mac;
-        const signal = document.createElement('div');
-        const position = d.car ? (d.carConnected ? '车机已连接' : d.visible ? '车机在场' : '车机不在场') :
-          d.state === 'NEAR' ? '车旁' : d.state === 'FAR' ? '远离' : '确认中';
-        signal.textContent = Number.isFinite(d.rssi) ? position + ' · ' + d.rssi + ' dBm' : (d.car ? position : '未在附近');
-        info.append(mac, signal);
-        const carRow = document.createElement('label');
-        carRow.className = 'car-role';
-        const carText = document.createElement('span');
-        carText.textContent = '设为车机蓝牙';
-        const carBox = document.createElement('input');
-        carBox.type = 'checkbox';
-        carBox.checked = Boolean(d.car);
-        carBox.disabled = mutationInProgress;
-        carBox.addEventListener('change', async () => {
-          const car = carBox.checked;
-          const ok = await send('/api/ble/role', JSON.stringify({ mac: d.mac, car }),
-            car ? '已设为车机蓝牙。在场时暂停自动锁车。' : '已恢复为普通设备。', 'ble-result');
-          if (!ok) carBox.checked = Boolean(d.car);
-        });
-        carRow.append(carText, carBox);
-        const carHint = document.createElement('div');
-        carHint.className = 'label role-hint';
-        carHint.textContent = d.car ?
-          '车机保持在线时不会自动锁车。信号超时且其他设备均已离开，才按设置锁车。' :
-          '仅勾选车辆中控蓝牙，占用一个绑定名额。';
-        const remove = document.createElement('button');
-        remove.type = 'button';
-        remove.className = 'secondary sm';
-        remove.textContent = '移除';
-        remove.disabled = mutationInProgress;
-        remove.addEventListener('click', () => {
-          if (window.confirm('确认移除 ' + d.name + '（' + d.mac + '）？'))
-            send('/api/ble/unbind', JSON.stringify({ mac: d.mac }), '设备已移除。', 'ble-result');
-        });
-        row.append(info, remove, carRow, carHint);
-        list.append(row);
-      }
+      renderBoundDevices(ble);
       byId('ble-rssi').textContent = rssiStr;
+      const pct = v => Math.max(0, Math.min(100, ((v + 100) / 60) * 100));
+      const nearVal = Number.isFinite(ble.near) ? ble.near : -85;
+      const farVal = Number.isFinite(ble.far) ? ble.far : -90;
+      if (byId('ble-scale-mid')) byId('ble-scale-mid').textContent = '远 ' + farVal + ' / 近 ' + nearVal;
+      if (byId('ble-mark-far')) byId('ble-mark-far').style.left = pct(farVal) + '%';
+      if (byId('ble-mark-near')) byId('ble-mark-near').style.left = pct(nearVal) + '%';
+      if (byId('ble-rssi-fill')) byId('ble-rssi-fill').style.width = (typeof ble.rssi === 'number' ? pct(ble.rssi) : 0) + '%';
 
       const srcEl = byId('ble-source');
       let srcText = '';
-      if (ble.signalSource === 'connected') srcText = '已配对蓝牙连接（锁屏稳定测距）';
-      else if (ble.signalSource === 'irk_rpa') srcText = 'IRK 自动解析随机 MAC' + (ble.resolvedRpa ? ' (' + ble.resolvedRpa + ')' : '');
-      else if (ble.signalSource === 'irk_hw') srcText = 'IRK 硬件解析手机随机 MAC';
-      else if (ble.signalSource === 'direct') srcText = '固定 MAC 广播';
-      else if (ble.hasIrk) srcText = '已开启 IRK 解析与自动回连';
+      if (ble.signalSource === 'connected') srcText = '蓝牙连接';
+      else if (ble.signalSource === 'irk_rpa') srcText = 'IRK 解析';
+      else if (ble.signalSource === 'irk_hw') srcText = 'IRK 硬件解析';
+      else if (ble.signalSource === 'direct') srcText = '固定 MAC';
+      const sourceSlot = boundDevices.findIndex(d => d.mac === bleBoundAddress);
+      if (sourceSlot >= 0 && ble.signalSource) srcText = '设备' + (sourceSlot + 1) + ' · ' + srcText;
       srcEl.hidden = !srcText;
       srcEl.textContent = srcText;
 
       let detail = bleDetailText[ble.detail] || '';
-      if (ble.detail === 'cooldown') detail = '操作冷却中，还需 ' + (ble.cooldown || 0) + ' 秒';
-      if (carPresent && ble.autoLock && !staying) detail = '车机在场，已暂停自动锁车。' + detail;
+      if (ble.detail === 'cooldown') detail = '冷却中 · 剩余 ' + (ble.cooldown || 0) + ' 秒';
+      if (carPresent && ble.autoLock && !staying) detail = '车机在场，已暂停自动锁车' + (detail ? ' · ' + detail : '');
       byId('ble-detail').textContent = detail;
+      byId('ble-detail').hidden = !detail;
 
       const pairBtn = byId('ble-pair');
       const pairNote = byId('ble-pair-note');
@@ -1541,14 +2043,19 @@
 
       byId('ble-scan').textContent = bleScanning ? '停止扫描' : '扫描添加设备';
       const count = ble.scanCount || 0;
+      const scanDetail = byId('ble-scan-detail');
       if (bleScanning) {
-        byId('ble-scan-detail').textContent = '正在扫描附近 BLE 广播 · ' + count + ' 个设备';
+        scanDetail.hidden = false;
+        scanDetail.textContent = '扫描中 · 已发现 ' + count + ' 个设备';
       } else if (ble.scanState === 'done') {
-        byId('ble-scan-detail').textContent = count ? '扫描结束 · ' + count + ' 个设备' : '扫描结束，未发现附近广播';
+        scanDetail.hidden = false;
+        scanDetail.textContent = count ? '扫描完成 · ' + count + ' 个设备' : '扫描完成，未发现设备';
       } else if (ble.scanState === 'failed') {
-        byId('ble-scan-detail').textContent = '扫描未能启动，请稍后重试';
+        scanDetail.hidden = false;
+        scanDetail.textContent = '扫描未能启动，请重试';
       } else {
-        byId('ble-scan-detail').textContent = '尚未扫描';
+        scanDetail.hidden = true;
+        scanDetail.textContent = '';
       }
 
       byId('auto-mode').textContent = staying ? '驻留暂停中' : !autoOn ? '未开启' : ble.dryRun ? '演练模式' : '自动控车已开启';
@@ -1574,6 +2081,8 @@
         byId('auto-cooldown').value = String(ble.cooldownSeconds ?? 30);
         byId('auto-timeout').value = String(ble.signalTimeoutSeconds ?? 45);
         byId('auto-near-samples').value = String(ble.nearSamples ?? 1);
+        syncNearSeg();
+        syncAutoVisibility();
       }
 
       if (prevBound !== boundDevices.map(d => d.mac + (d.car ? '|car' : '')).join()) renderBleDevices();
@@ -1601,9 +2110,18 @@
       const lock = byId('car-lock');
       lock.textContent = known ? v.locked ? '已锁定' : '已解锁' : '未核实';
       lock.dataset.tone = known ? v.locked ? 'ok' : 'warn' : 'muted';
+      const orb = byId('car-lock-orb');
+      if (orb) {
+        orb.dataset.tone = lock.dataset.tone;
+        orb.innerHTML = known && !v.locked ? UNLOCK_SVG : LOCK_SVG;
+      }
       if (known) carExpiry = setTimeout(() => {
         lock.textContent = '未核实';
         lock.dataset.tone = 'muted';
+        if (orb) {
+          orb.dataset.tone = 'muted';
+          orb.innerHTML = LOCK_SVG;
+        }
         byId('car-hint').textContent = '上次读数已过期，请重新读取。';
       }, 5001 - age);
       const when = age < 1000 ? '刚刚' : Math.floor(age / 1000) + ' 秒前';
@@ -1628,17 +2146,20 @@
       bootPolicy = data.ble || {};
       bootCloudOnly = data.system?.has4g !== false && (data.activeKey || data.keyFamily) !== 'dk' &&
         data.legacy?.mode === 'cloud_only';
+      renderWifiPowerUp(data.wifi?.autoOnPowerUp);
       renderBoot(data.system);
       byId('boot-near').textContent = Number.isInteger(data.ble?.near) ? '（≥ ' + data.ble.near + ' dBm）' : '';
       const has4g = data.system?.has4g !== false;
       const chip = data.system?.chip === 'esp32s3' ? 'ESP32-S3' : 'ESP32-C3';
       byId('board-model').textContent = chip + (has4g ? ' + ML307A' : ' 纯蓝牙') +
         (data.firmware?.version ? ' · ' + data.firmware.version : '');
+      if (byId('settings-chip-badge')) byId('settings-chip-badge').textContent = chip;
+      if (byId('settings-net-badge')) byId('settings-net-badge').textContent = has4g ? '4G + Wi-Fi' : '纯蓝牙版';
       configured = has4g && data.tokenConfigured;
       refreshAvailable = configured && data.result !== 'auth_rejected' && data.result !== 'refreshing' &&
         data.network !== 'stopped';
       byId('network').textContent = networkText[data.network] || '网络状态未知';
-      byId('network').dataset.tone = data.network === 'online' ? 'ok' : 'muted';
+      byId('network').dataset.tone = (data.network === 'online' || data.network === 'disabled') ? 'ok' : 'muted';
       renderFirmware(data.firmware || {});
       byId('token-state').textContent = data.result === 'auth_rejected' ? '令牌被拒绝' :
         configured ? '令牌已保存' : '令牌未设置';
@@ -1649,12 +2170,14 @@
       byId('poll-state').textContent = resultText[data.result] || '';
       const hotspot = data.access === 'hotspot';
       byId('vehicle-overview').hidden = !has4g;
+      if (byId('gateway-panel')) byId('gateway-panel').hidden = !has4g;
       byId('gateway-endpoint').hidden = !has4g;
       byId('no-modem').hidden = has4g;
       byId('token-state').hidden = !has4g;
       byId('token-form').hidden = !has4g || !hotspot;
       byId('hotspot-token').hidden = !has4g || hotspot;
       byId('wifi-form').hidden = !hotspot;
+      if (byId('wifi-config-fold')) byId('wifi-config-fold').hidden = !hotspot;
       byId('hotspot-wifi').hidden = hotspot;
       const wifi = data.wifi || {};
       wifiConfigured = Boolean(wifi.ssid);
@@ -1945,6 +2468,7 @@
       controlReceipt = { previousId: controlId, expires: Date.now() + 12000 };
       byId('control-state').textContent = '正在提交';
       byId('control-state').dataset.tone = 'muted';
+      syncControlBox();
       byId('control-result').textContent = '正在向开发板提交' + actionLabels[action] + '请求。';
       byId('control-ac-result').textContent = '';
       byId('control-channel').textContent = '';
@@ -1958,6 +2482,7 @@
           controlReceipt = null;
           byId('control-state').textContent = '提交被拒绝';
           byId('control-state').dataset.tone = 'warn';
+          syncControlBox();
           byId('control-result').textContent = await reply.text() || '请检查控车通道状态。';
           canControl = false;
         } else if (!reply.ok) {
@@ -2326,8 +2851,12 @@
     });
     byId('auto-unlock').addEventListener('change', () => {
       if (!byId('auto-unlock').checked) byId('auto-unlock-ac').checked = false;
+      syncAutoVisibility();
       updateButtons();
     });
+    for (const id of ['auto-lock', 'auto-power', 'auto-windows']) {
+      byId(id).addEventListener('change', syncAutoVisibility);
+    }
     byId('auto-form').addEventListener('submit', event => {
       event.preventDefault();
       const autoUnlock = Boolean(byId('auto-unlock').checked);
@@ -2475,6 +3004,21 @@
       send('/api/wifi', JSON.stringify({ ssid, password }), '已提交。连接成功后上方会显示局域网地址。', 'wifi-result');
     });
     byId('forget').addEventListener('click', () => send('/api/wifi', '', '已提交忘记网络请求。', 'wifi-result'));
+    byId('wifi-power-up').addEventListener('change', async () => {
+      const box = byId('wifi-power-up');
+      const enable = box.checked;
+      if (box.disabled || savedWifiPowerUp === null || enable === savedWifiPowerUp) {
+        box.checked = savedWifiPowerUp === true;
+        return;
+      }
+      byId('wifi-power-result').textContent = '正在保存…';
+      const message = enable ? '已保存，重新上电时将自动开启 Wi-Fi。' : '已保存，重新上电时将沿用断电前的状态。';
+      const ok = await send('/api/wifi/power-up', enable ? 'on' : 'off', message, 'wifi-power-result');
+      if (ok) savedWifiPowerUp = enable;
+      box.checked = savedWifiPowerUp;
+      showBootChoice();
+      if (ok) await update(true);
+    });
     byId('wifi-radio-off').addEventListener('click', () => {
       const recovery = wifiRecovery();
       if (!window.confirm('确认关闭板载 Wi‑Fi？关闭后热点与管理页会断开。' + recovery)) return;
@@ -2522,6 +3066,11 @@
       });
     }
 
+    byId('ota-file').addEventListener('change', () => {
+      const f = byId('ota-file').files?.[0];
+      const lbl = byId('ota-file-name');
+      if (lbl) lbl.textContent = f ? f.name + ' (' + Math.round(f.size / 1024) + ' KB)' : '选择 .bin 应用固件文件';
+    });
     byId('ota-upload').addEventListener('click', async () => {
       if (mutationInProgress || otaBusy || !otaTarget) return;
       const input = byId('ota-file');
