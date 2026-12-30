@@ -170,7 +170,7 @@ static void route(const vehicle_command_t *command)
         const ble_auto_request_t *automatic = ble_request_has_guard(&command->automatic) ? &command->automatic : NULL;
         const uint8_t cmd = action->unlock ? BYD_CMD_UNLOCK : BYD_CMD_LOCK;
         bool sequence = automatic && cmd == BYD_CMD_LOCK &&
-                        (automatic->power_cmd || automatic->window_cmd);
+                        (automatic->power_cmd || automatic->window_cmd || automatic->verify_before_lock);
         byd_ble_result_t result = sequence ?
             byd_ble_auto_lock(family, automatic, &reason, &reject_code) :
             family == BYD_KEY_DK ?

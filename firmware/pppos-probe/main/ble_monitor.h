@@ -96,18 +96,27 @@ void ble_monitor_pair_stop(void);
 esp_err_t ble_monitor_bind(const char *address, const char *name);
 esp_err_t ble_monitor_update_config(bool auto_unlock, bool auto_lock, bool dry_run,
                                int near, int far, int cooldown_seconds,
-                               int signal_timeout_seconds, int near_samples, bool dk_auto_preconnect, bool unlock_ac,
-                               bool power_off, uint8_t power_cmd, bool close_windows, uint8_t window_cmd,
+                               int signal_timeout_seconds, int near_samples, bool dk_auto_preconnect, bool unlock_ac, bool micro_enabled,
+                               bool micro_compat28, bool power_off, uint8_t power_cmd, bool close_windows, uint8_t window_cmd,
                                int lock_step_ms, const char **error_message);
 bool ble_monitor_can_submit_auto(const ble_auto_request_t *automatic, const char *action, const char **reason);
 bool ble_monitor_can_write_auto(const ble_auto_request_t *automatic, const char *action,
                                 const char **reason, ble_unlock_sample_t *sample);
 void ble_monitor_on_key_change(void);
+// NULL means ownership transferred to the micro worker. Otherwise no action was taken.
+const char *ble_monitor_begin_micro(int64_t phone, bool compat28, bool lock, int64_t pressed_at);
+void ble_monitor_finish_micro(bool lock, bool verified, bool submitted);
+void ble_monitor_manual_unlocked(void);
+void ble_monitor_diag_boundary(bool finishing);
 void ble_monitor_on_control_update(const char *state, const char *reason, bool pending);
 void ble_monitor_set_wifi_state(bool enabled, bool joining);
 bool ble_monitor_set_ota_scan_paused(bool paused);
 uint32_t ble_monitor_preconnect_session(uint32_t *pause_generation, bool *allow_dk);
 bool ble_monitor_latest_sample(ble_unlock_sample_t *sample);
+// Positive ID of the current authenticated, nearby phone link, or 0.
+int64_t ble_monitor_micro_phone(void);
+// Read the phone and the selected channels under the same lock.
+int64_t ble_monitor_micro_session(bool *compat28);
 bool ble_monitor_pairing(void);
 // These scan operations run on the NimBLE host task.
 bool ble_monitor_car_scan(bool search);

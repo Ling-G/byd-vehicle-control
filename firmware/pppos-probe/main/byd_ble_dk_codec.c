@@ -138,8 +138,13 @@ static bool make_status_request(const byd_dk_session_t *session, uint8_t type, u
 
 bool byd_dk_subscribe_status(const byd_dk_session_t *session, uint8_t type, uint8_t frame[20])
 {
-    if (type != CAR_LOCK) return false;
+    if (type != CAR_PRIMARY && type != CAR_AUX && type != CAR_LOCK) return false;
     return make_status_request(session, type, frame);
+}
+
+bool byd_dk_diag_status36(const byd_dk_session_t *session, uint8_t frame[20])
+{
+    return make_status_request(session, 0x36, frame);
 }
 
 bool byd_dk_control_frame(byd_dk_session_t *session, uint8_t cmd, uint8_t frame[20])

@@ -328,6 +328,12 @@
     /* Misc */
     .note{margin-top:9px;font-size:12px;color:var(--muted);line-height:1.5}
     .note:empty{display:none}
+    .diag-link{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-radius:16px;text-decoration:none;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);color:var(--ink);font-size:14px;font-weight:700;margin-bottom:12px;transition:border-color .15s,background .15s}
+    .diag-link:hover{border-color:var(--accent-line);background:var(--subtle)}
+    .diag-link small{display:block;margin-top:2px;font-size:11.5px;font-weight:400;color:var(--muted)}
+    .diag-link::after{content:'›';font-size:21px;line-height:1;color:var(--accent);flex:none}
+    #auto-form .diag-link{margin:0;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;background:var(--subtle);padding:10px 13px 10px 24px;font-size:12.5px;font-weight:600;color:var(--accent)}
+    #auto-form .diag-link:hover{background:var(--pale)}
     .endpoint{overflow-wrap:anywhere}
     .endpoint a{color:var(--accent);font-weight:650;text-decoration:none}
     .endpoint a:hover{text-decoration:underline}
@@ -362,7 +368,7 @@
   <main class="shell">
     <aside id="stay-banner" hidden aria-label="临时驻留模式">
       <div class="bar"><strong>临时驻留</strong><span id="stay-left"></span></div>
-      <div style="margin-top:4px">自动控车、BOOT 车门操作及联动已暂停，仍可在总览手动控车。离车前请确认门锁。</div>
+      <div style="margin-top:4px">自动控车、BOOT 车门操作、微动及联动已暂停，仍可在总览手动控车。离车前请确认门锁。</div>
       <div id="stay-exit" style="margin-top:2px;font-size:12px;opacity:.85"></div>
     </aside>
 
@@ -477,6 +483,7 @@
           <ol class="unlock-list" id="unlock-list" aria-label="解锁组合测试结果"></ol>
         </div>
       </details>
+      <a class="diag-link" href="/micro-diag"><span>微动诊断<small id="diag-entry">八组只读对照，比较按键、锁态和断链</small></span></a>
     </div>
 
     <!-- Tab 2: 蓝牙与自动 -->
@@ -523,7 +530,7 @@
 
         <details>
           <summary>配对指引与手动绑定固定 MAC</summary>
-          <p class="note" id="ble-pair-hint">iPhone 和现代 Android 手机会轮换蓝牙 MAC 地址，iPhone 通常也不会在扫描中显示名称。请点击「开启配对模式」，然后在 iPhone「设置 → 蓝牙」中选择 QCBY-Key-XXXXXX 配对。如果已在 iPhone 上忽略此设备，请重新开启配对模式后再配对。设为车机的设备在场时阻止自动锁车和 BOOT 上锁，不能授权解锁。</p>
+          <p class="note" id="ble-pair-hint">iPhone 和现代 Android 手机会轮换蓝牙 MAC 地址，iPhone 通常也不会在扫描中显示名称。请点击「开启配对模式」，然后在 iPhone「设置 → 蓝牙」中选择 QCBY-Key-XXXXXX 配对。如果已在 iPhone 上忽略此设备，请重新开启配对模式后再配对。设为车机的设备在场时阻止自动锁车和 BOOT 上锁，不能授权解锁或微动。</p>
           <form id="ble-manual-form" action="/" method="post">
             <div class="grid-2">
               <div>
@@ -545,6 +552,17 @@
       <div class="sec-label"><span id="auto-heading">无感自动化</span><span class="pill" id="auto-mode" data-tone="muted">未开启</span></div>
       <form id="auto-form" action="/" method="post">
         <div class="switch-list">
+          <label class="switch-row" for="micro-enabled">
+            <span>门把手微动开关<span class="switch-desc" id="micro-status" role="status" hidden></span></span>
+            <input id="micro-enabled" type="checkbox">
+          </label>
+          <div class="lock-extras" id="micro-compat-row" hidden>
+            <label class="switch-row" for="micro-compat28">
+              <span>0x28 兼容模式<span class="switch-desc">默认 0x23+0x32，收不到按键时开启</span></span>
+              <input id="micro-compat28" type="checkbox">
+            </label>
+            <a class="diag-link" href="/micro-diag"><span>打开微动诊断</span></a>
+          </div>
           <label class="switch-row" for="auto-unlock">
             <span>靠近自动解锁</span>
             <input id="auto-unlock" type="checkbox">
@@ -1143,6 +1161,7 @@
       car_present: '车机仍在场，已暂停自动锁车。',
       signal_changed: '手机信号或监测会话已失效，本次未发送。',
       boot_phone_required: '未收到原配对手机有效的近距广播或连接信号，本次未发送。',
+      micro_priority: '微动按键优先，已取消等待中的自动任务。',
       config_changed: '钥匙或自动化设置已变更，已取消发送。',
       stay_mode: '临时驻留，已取消本次自动控车。',
       dry_run_recorded: '仅演练记录，未向网关下发指令。',
@@ -1196,6 +1215,9 @@
       stay_mode: '临时驻留中，暂停自动锁车',
       searching: '持续监测已绑定设备…',
       between_thresholds: '处于近远阈值之间',
+      micro_enabled: '微动开关已开启',
+      micro_hold: '微动锁车后已暂停本次靠近解锁，离开再靠近后恢复',
+      micro_reverse_guard: '刚刚自动解锁，3 秒内暂不接受微动锁车',
       auto_unlock_off: '靠近解锁已关闭',
       auto_lock_off: '远离锁车已关闭',
       handled_near: '已进入靠近区间',
@@ -1238,6 +1260,7 @@
     let configured = false;
     let refreshAvailable = false;
     let carReadAvailable = false, carExpiry = null;
+    let microBusy = false;
 
     let wifiConfigured = false;
     let canControl = false;
@@ -1284,13 +1307,15 @@
     let lastScanCount = -1;
 
     function updateButtons() {
+      byId('micro-compat-row').hidden = !byId('micro-enabled').checked;
+      byId('micro-compat28').disabled = mutationInProgress || microBusy || !byId('micro-enabled').checked;
       byId('auto-unlock-ac').disabled = mutationInProgress || !byId('auto-unlock').checked;
       byId('refresh').disabled = mutationInProgress || !refreshAvailable;
       byId('clear').disabled = mutationInProgress || !configured;
       byId('forget').disabled = mutationInProgress || !wifiConfigured;
       byId('token-form').querySelector('button').disabled = mutationInProgress;
       byId('wifi-form').querySelector('button').disabled = mutationInProgress;
-      const locked = mutationInProgress || otaBusy || controlBusy || blePairing ||
+      const locked = mutationInProgress || otaBusy || controlBusy || blePairing || microBusy ||
         Boolean(controlReceipt && Date.now() < controlReceipt.expires);
       byId('unlock').disabled = locked || !canControl;
       byId('lock').disabled = byId('unlock').disabled;
@@ -1940,7 +1965,7 @@
       boundDevices = ble.devices || [];
       bleFull = boundDevices.length >= (ble.maxDevices || 4);
       bleBoundAddress = ble.address || '';
-      const autoOn = Boolean(ble.autoUnlock || ble.autoLock);
+      const autoOn = Boolean(ble.autoUnlock || ble.autoLock || ble.microEnabled);
 
       let stateText = '未绑定';
       let stateTone = 'muted';
@@ -2062,11 +2087,13 @@
       byId('auto-mode').dataset.tone = staying ? 'warn' : !autoOn ? 'muted' : ble.dryRun ? 'warn' : 'ok';
 
       byId('dk-preconnect-row').hidden = activeKey !== 'dk';
-      const configKey = [Boolean(bleBoundAddress), ble.autoUnlock, ble.autoUnlockAc, ble.dkAutoPreconnect, ble.autoLock, ble.dryRun,
+      const configKey = [Boolean(bleBoundAddress), ble.microEnabled, ble.microCompat28, ble.autoUnlock, ble.autoUnlockAc, ble.dkAutoPreconnect, ble.autoLock, ble.dryRun,
         ble.autoLockPowerOff, ble.powerOffCmd, ble.autoLockCloseWindows, ble.lockStepMs,
         ble.near, ble.far, ble.cooldownSeconds, ble.signalTimeoutSeconds, ble.nearSamples].join('|');
       if (configKey !== lastBleConfigKey) {
         lastBleConfigKey = configKey;
+        byId('micro-enabled').checked = Boolean(ble.microEnabled);
+        byId('micro-compat28').checked = Boolean(ble.microCompat28);
         byId('auto-unlock').checked = Boolean(ble.autoUnlock);
         byId('auto-unlock-ac').checked = Boolean(ble.autoUnlock && ble.autoUnlockAc);
         byId('auto-dk-preconnect').checked = Boolean(ble.dkAutoPreconnect);
@@ -2102,6 +2129,30 @@
         active === 'legacy' && data.legacy?.ready && data.legacy?.mode !== 'cloud_only';
       const opening = ['pending', 'connecting'].includes(v.readState);
       carReadAvailable = !!(data.bleVehicle && ready && !opening && v.readState !== 'listening');
+      microBusy = !!(v.microBusy || v.diagActive);
+      byId('diag-entry').textContent = v.diagActive ? '只读诊断中，控车已暂停。点击查看或结束' :
+        '八组只读对照，比较按键、锁态和断链';
+      const microStatus = byId('micro-status');
+      const compat28 = Boolean(data.ble?.microCompat28);
+      microStatus.hidden = !data.ble?.microEnabled;
+      microStatus.textContent = v.diagActive ? '只读诊断中，控车已暂停' :
+        microBusy ? '正在处理按键，请等待门锁核验' :
+        data.ble?.stayRemaining > 0 ? '临时驻留中，微动已暂停' :
+        data.ble?.dryRun ? '演练模式已暂停微动控车' : !ready ? '请先启用可用的蓝牙钥匙' :
+        (v.microRejected & 4) ? '车机疑似未接受锁态订阅，微动暂停' :
+        !compat28 && (v.microRejected & 1) ? '车机疑似未接受 0x23，可尝试兼容模式' :
+        (v.microRejected & 3) === 3 ? '两个微动通道均不可用，暂不控车' :
+        data.ble?.detail === 'micro_reverse_guard' ? bleDetailText.micro_reverse_guard :
+        v.microReady ? '已就绪，可按门把手开关' : '等待已配对手机靠近、微动信号和一致锁态';
+      if (!microBusy && !microStatus.hidden && Number.isFinite(v.micro23)) {
+        const channel = (bit, count) => (v.microRejected & bit) ? '疑似订阅被拒' : count + ' 条';
+        microStatus.textContent += ' · 0x23 ' + channel(1, v.micro23);
+        if (compat28 && Number.isFinite(v.micro28)) {
+          microStatus.textContent += '，0x28 ' + channel(2, v.micro28);
+          if (v.micro28Paused) microStatus.textContent += '（保护锁态，暂停续订）';
+        }
+        if (Number.isFinite(v.frames)) microStatus.textContent += '，0x32 ' + channel(4, v.frames);
+      }
       const same = !!ready && active === v.keyFamily && !opening;
       const age = same && Number.isFinite(v.lastRxAgeMs) ? v.lastRxAgeMs : null;
       const fresh = age !== null && age >= 0 && age <= 5000 && v.readState !== 'failed';
@@ -2849,6 +2900,7 @@
         byId('ble-manual-name').value = '';
       }
     });
+    byId('micro-enabled').addEventListener('change', updateButtons);
     byId('auto-unlock').addEventListener('change', () => {
       if (!byId('auto-unlock').checked) byId('auto-unlock-ac').checked = false;
       syncAutoVisibility();
@@ -2859,6 +2911,8 @@
     }
     byId('auto-form').addEventListener('submit', event => {
       event.preventDefault();
+      const microEnabled = byId('micro-enabled').checked;
+      const microCompat28 = byId('micro-compat28').checked;
       const autoUnlock = Boolean(byId('auto-unlock').checked);
       const autoUnlockAc = autoUnlock && byId('auto-unlock-ac').checked;
       const dkAutoPreconnect = Boolean(byId('auto-dk-preconnect').checked);
@@ -2879,7 +2933,11 @@
         byId('auto-result').textContent = '只有车机时无法靠近解锁，请先绑定手机。';
         return;
       }
-      if ((autoUnlock || autoLock) && !bleBoundAddress) {
+      if (microEnabled && !boundDevices.some(d => !d.car && d.hasIrk)) {
+        byId('auto-result').textContent = '请先配对手机，车机和固定地址绑定不能启用微动开关。';
+        return;
+      }
+      if ((microEnabled || autoUnlock || autoLock) && !bleBoundAddress) {
         byId('auto-result').textContent = '请先绑定手机、手表或固定 MAC 设备。';
         return;
       }
@@ -2899,13 +2957,13 @@
         byId('auto-result').textContent = '靠近解锁确认包数须在 1 到 3 之间。';
         return;
       }
-      const note = (autoUnlock || autoLock) && dryRun
+      const note = (microEnabled || autoUnlock || autoLock) && dryRun
         ? '自动化设置已保存（当前为演练模式，仅记录不下发指令）。'
         : autoUnlockAc ? '已保存，靠近自动解锁后将尝试开空调。' : '自动化设置已保存。';
       const autoLockPowerOff = byId('auto-power').checked;
       const autoLockCloseWindows = byId('auto-windows').checked;
       const powerOffCmd = byId('power-cmd').value;
-      send('/api/ble/config', JSON.stringify({ autoUnlock, autoUnlockAc, autoLock, dryRun, near, far, cooldown, signalTimeout,
+      send('/api/ble/config', JSON.stringify({ microEnabled, microCompat28, autoUnlock, autoUnlockAc, autoLock, dryRun, near, far, cooldown, signalTimeout,
         nearSamples, dkAutoPreconnect, autoLockPowerOff, powerOffCmd, autoLockCloseWindows, lockStepMs }), note, 'auto-result');
     });
     for (const lamp of ['tx', 'rgb']) {
@@ -3102,7 +3160,7 @@
     setInterval(() => {
       renderStayTime();
       alternate = !alternate;
-      if (alternate) update();
+      if (alternate || microBusy) update();
       if (alternate && activeTab === 'logs') refreshLogs();
     }, 1000);
   </script>

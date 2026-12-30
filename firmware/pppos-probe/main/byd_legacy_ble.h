@@ -71,6 +71,8 @@ static inline bool byd_legacy_may_fallback(byd_legacy_mode_t mode, byd_ble_resul
 
 void byd_legacy_ble_init(void);
 bool byd_ble_request_vehicle_read(void);
+bool byd_ble_start_diag(unsigned group, unsigned trial);
+bool byd_ble_stop_diag(void);
 const char *byd_ble_vehicle_read_state(void);
 void byd_ble_vehicle_reset(void);
 void byd_legacy_ble_host_ready(void);

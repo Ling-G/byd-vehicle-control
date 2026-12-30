@@ -128,8 +128,13 @@ static bool make_status_request(const uint8_t seed[16], uint8_t type, uint8_t ou
 
 bool byd_legacy_subscribe_status(const uint8_t seed[16], uint8_t type, uint8_t out[20])
 {
-    if (type != CAR_LOCK) return false;
+    if (type != CAR_PRIMARY && type != CAR_AUX && type != CAR_LOCK) return false;
     return make_status_request(seed, type, out);
+}
+
+bool byd_legacy_diag_status36(const uint8_t seed[16], uint8_t out[20])
+{
+    return make_status_request(seed, 0x36, out);
 }
 
 void byd_build_ctrl_frame(uint8_t cmd, uint16_t counter, const uint8_t uid11[11],

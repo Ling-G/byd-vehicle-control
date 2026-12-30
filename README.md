@@ -6,6 +6,7 @@
 
 ## 核心特性
 
+- **门把手微动开关与只读诊断（`feat/micro-switch` 分支）**：基于 `v2.4.4` 合并门把手微动开关（默认关闭，支持 `0x23`/`0x32` 与 `0x28` 兼容模式、多手机并发稳定锚定及纯 IRK 隔离）与 A～H 八组[微动只读诊断](firmware/pppos-probe/README.md#微动只读诊断)，详见[门把手微动开关](firmware/pppos-probe/README.md#门把手微动开关)。
 - **海湾蓝极简管理页与设备改名（v2.4.4）**：全新浅色智驾海湾蓝界面、底部四图标导航、联动子项按需展开与高级阈值折叠；自动读取手机/车机真实蓝牙名称，支持标题行内快捷改名。
 - **每设备感应模式与断电恢复开 Wi-Fi（v2.4.4）**：支持逐台切换「自动混合 / 纯 IRK 广播」释放连接名额并展示 IRK 轮次统计；新增「断电恢复后自动开启 Wi-Fi」独立开关。
 - **双协议蓝牙无感控车**：支持比亚迪 Legacy 老钥匙与 DK 新钥匙，靠近解锁、远离/失联锁车、自动熄火/关窗、解锁自动开空调及首页解锁组合自动测试，兼容 Android / iOS 最多 4 台设备绑定。
@@ -110,7 +111,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\pc-flasher\build_exe.ps1
 | [Qcby/Bydkz](https://github.com/Qcby/Bydkz) | 初期参考其靠近解锁、远离锁车、蓝牙信号阈值和操作冷却设置。 |
 | [BYD Vehicle Bridge（byd-android）](https://github.com/fm1223/byd-android) | Linux 网关沿用其比亚迪中国区账号协议和 WBSK 实现，保留了 [MIT 许可声明](gateway/src/main/resources/META-INF/licenses/byd-android-MIT.txt)。 |
 | [lejw0925/byd-China](https://github.com/lejw0925/byd-China) | 据 [byd-android 的第三方声明](https://github.com/fm1223/byd-android/blob/master/THIRD_PARTY_NOTICES.md)，其中国区协议和 WBSK 实现参考了该项目的 `pybyd_china` 模块。 |
-| [CodeWithQingZ/byd-ble-key](https://github.com/CodeWithQingZ/byd-ble-key) | 固件参考其蓝牙门锁状态解析思路，独立实现了[门锁核验](firmware/pppos-probe/README.md#门锁核验)。 |
+| [CodeWithQingZ/byd-ble-key](https://github.com/CodeWithQingZ/byd-ble-key) | 固件参考其蓝牙门锁状态解析和微动开关字段处理，独立实现了[门锁核验与微动开关](firmware/pppos-probe/README.md#门锁核验)。 |
+
+调研原车门把手微动开关时，还参考了 [BY KEY 的更新日志](https://github.com/muleos/BYKEY-release/blob/main/CHANGELOG.md)和 [CarKey Firmware 的 CAN 监听方案](https://github.com/w-async-owl/carkey-firmware)。本套件通过蓝牙检测微动信号，无需接入车辆 CAN 总线。
 
 感谢 [@kfzx3427](https://github.com/kfzx3427) 在 [PR #6](https://github.com/Ling-G/byd-vehicle-control/pull/6) 中贡献的「车机蓝牙角色」方案，已整合至 `v2.4.3` 及后续正式版。
 

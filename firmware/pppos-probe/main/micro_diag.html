@@ -1,0 +1,576 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>微动诊断 · 车控助手</title>
+<style>
+:root{color-scheme:light;--ink:#0f172a;--muted:#64748b;--line:#e5ebf3;--green:#2563eb;--cue:#16a34a;--pale:#ebf3ff;--warn:#a15c07}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;color:var(--ink);background:#f3f6fa;font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+header{background:linear-gradient(135deg,#1d4ed8,#2563eb);color:#fff}
+.wrap,main{width:min(calc(100% - 24px),680px);margin:auto}
+.wrap{padding:16px 4px 19px}
+h1,h2,p{margin:0}
+h1{font-size:23px;margin-top:12px}
+h2{font-size:17px}
+a{color:inherit;text-decoration:none}
+#back{display:inline-flex;gap:7px;align-items:center;min-height:32px;font-size:14px}
+#back:before{content:"";display:block;border:solid currentColor;border-width:0 0 2px 2px;width:8px;height:8px;transform:rotate(45deg)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#meta{color:#dbeafe;font-size:13px}
+.tag{color:#eff6ff;background:#ffffff24;border-radius:20px;padding:5px 11px;font-size:12px;font-weight:600}
+main{padding:14px 0 36px}
+section{padding:17px;margin-bottom:14px;border-radius:16px;border:1px solid var(--line);background:white;box-shadow:0 2px 10px rgba(15,23,42,.04)}
+.note,small{font-size:13px;color:var(--muted)}
+.note{margin-top:8px}
+button{appearance:none;border:1px solid var(--green);border-radius:11px;padding:11px 13px;min-height:44px;background:white;color:var(--green);font:inherit;font-weight:650;cursor:pointer}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #93c5fd;outline-offset:3px}
+button:disabled{opacity:.52;cursor:default}
+#groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+#mode{display:flex;gap:4px;padding:4px;background:#eef2f7;border-radius:12px;margin:14px 0 6px}
+#mode button{flex:1;background:transparent;border:0;color:var(--muted);padding:7px;font-size:14px}
+#mode [aria-pressed=true]{background:white;color:var(--green);box-shadow:0 1px 4px rgba(15,23,42,.09)}
+#plan{margin:0 0 12px;font-size:13px;color:var(--muted)}
+#plan strong{color:var(--ink);display:block}
+#groups span{min-width:0;overflow-wrap:anywhere}
+#groups button{display:flex;text-align:left;align-items:center;gap:9px;padding:12px 10px;color:var(--ink);background:#f6f9fc;border-color:var(--line);font-size:14px}
+#groups small{display:block;font-size:12px;font-weight:450}
+#groups b,.key{display:grid;place-items:center;flex-shrink:0;width:29px;height:29px;border-radius:9px;background:#e2e8f0;color:#475569}
+#groups [aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--green);border-color:var(--green);background:var(--pale);color:var(--green);opacity:1}
+#groups [aria-pressed=true] b,.key{background:var(--green);color:white}
+#stage{border-radius:12px;padding:14px;background:#f6f9fc}
+#stage strong{font-size:17px;display:block;line-height:1.4}
+#stage p{margin:4px 0 0;font-size:13px;color:var(--muted)}
+#stage[data-phase=press]{background:var(--cue);color:white}
+#stage[data-phase=press] p{color:#ecfdf5}
+#stage[data-phase=quiet],#stage[data-phase=blank],#stage[data-phase=offline]{background:#fff7e6;color:var(--warn)}
+#stage[data-phase=release]{background:var(--pale);color:var(--green)}
+#timer{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.actions button{flex:1 0 auto}
+#start{background:var(--green);color:white}
+#stop{color:#dc2626;border-color:#fecaca}
+#error{color:#dc2626}
+#records{margin-top:10px}
+details{padding:12px 0;border-top:1px solid var(--line)}
+summary{cursor:pointer;display:flex;gap:10px;align-items:center;list-style:none;font-size:14px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";margin-right:5px;width:7px;height:7px;flex-shrink:0;border:solid #64748b;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+details[open] summary::after{transform:rotate(225deg)}
+summary span{flex:1}
+summary small{display:block;font-weight:500;margin-top:3px}
+.ok{color:var(--green)}
+.warn{color:var(--warn)}
+.reading{margin-top:10px;padding:11px 12px;border-radius:10px;background:#f6f9fc;white-space:pre-line;overflow-wrap:anywhere;font-size:13px;line-height:1.8;font-variant-numeric:tabular-nums}
+.finding{background:var(--pale);color:#1e40af}
+.reading strong{display:block;font-size:14px}
+#restart{font-size:13px;border-color:var(--line)}
+#live{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;margin-top:10px;text-align:center}
+#live span{padding:6px 0;border-radius:8px;background:#f6f9fc;white-space:pre-line}
+#summary{display:block;width:100%;margin-top:10px;min-height:140px;color:inherit;background:white;border:1px solid var(--line);border-radius:8px;padding:9px;font-size:14px}
+#empty{margin:10px 0 16px;padding:12px 0;border-block:1px solid var(--line)}
+#clear{border-color:var(--line);color:var(--muted)}
+@media(max-width:355px){section{padding:13px}#groups button{padding:10px 6px;gap:6px;font-size:13px}#groups b{width:24px;height:26px}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="row"><a id="back" href="/">返回总览</a><span class="tag" id="badge">只读测试</span></div>
+  <h1>微动诊断</h1><p id="meta">正在读取开发板…</p>
+</div></header>
+<main>
+<section>
+  <div class="row"><h2>八组连接对照</h2><small id="count">0 / 8 已记录</small></div>
+  <p class="note">停车熄火，站在主驾门外。断开其他蓝牙钥匙连接，保持各轮初始锁态相同。日常微动无反应时，建议选 E 组做两轮对照。</p>
+  <div id="setup">
+  <div id="mode" role="group" aria-label="测试方式">
+    <button id="quick" aria-pressed="true">单次观察</button>
+    <button id="paired" aria-pressed="false">空白＋两轮</button>
+  </div>
+  <div id="groups" role="group" aria-label="选择测试组">
+    <button data-id="A" aria-pressed="true"><b>A</b><span>仅连接<small>不额外订阅</small></span></button>
+    <button data-id="B" aria-pressed="false"><b>B</b><span>门锁状态<small>仅 0x32</small></span></button>
+    <button data-id="C" aria-pressed="false"><b>C</b><span>微动事件<small>仅 0x23</small></span></button>
+    <button data-id="D" aria-pressed="false"><b>D</b><span>微动电平<small>仅 0x28</small></span></button>
+    <button data-id="E" aria-pressed="false"><b>E</b><span>日常组合<small>0x23 + 0x32</small></span></button>
+    <button data-id="F" aria-pressed="false"><b>F</b><span>电平与锁态<small>0x28 + 0x32</small></span></button>
+    <button data-id="G" aria-pressed="false"><b>G</b><span>三路对照<small>0x23/32/28</small></span></button>
+    <button data-id="H" aria-pressed="false"><b>H</b><span>扩展状态<small>仅 0x36</small></span></button>
+  </div>
+  </div>
+  <div id="plan"><strong id="selection"></strong><span id="guide"></span></div>
+  <div id="stage">
+    <div class="row"><strong id="prompt" role="status">正在读取状态…</strong><span id="timer"></span></div>
+    <p id="hint">看到按键提示后再操作。</p>
+  </div>
+  <p id="live" hidden><span></span><span></span><span></span><span></span><span></span></p>
+  <p class="note" id="error" role="alert" hidden></p>
+  <div class="actions">
+    <button id="start" disabled>开始 A 组</button>
+    <button id="stop" hidden>结束诊断</button>
+    <button id="restart" hidden>重测本轮</button>
+  </div>
+  <p class="note" id="safety">开始后本板暂停控车，原车钥匙仍可能响应。组间等待 60 秒自动退出，也可手动结束。离车前请确认已锁车。</p>
+</section>
+<section>
+  <div class="row"><h2>诊断记录</h2><small>每组保留最近一套</small></div>
+  <p class="note" id="empty">完成后展开查看微动信号、字段变化、锁态和断链。0x25 只被动接收，0x36 只对照状态。</p>
+  <p class="note" id="legend" hidden>分段为静置 3 秒 / 前 4 秒 / 后 4 秒。p[7]×2(0x01) 表示第 7 个字段变化 2 次，括号内标出变化的位。</p>
+  <div id="records"></div>
+  <div class="actions">
+    <button id="copy" disabled>复制脱敏摘要</button>
+    <button id="clear" disabled>清空记录</button>
+  </div>
+  <p class="note" role="status" id="notice"></p>
+  <textarea id="summary" aria-label="脱敏摘要" readonly hidden></textarea>
+  <p class="note">时刻相对本轮开始，提示时间不等于实际按下时间。唤醒、通知和断链都不能单独证明按下。记录仅留在板上内存，重启或更换钥匙后清空。</p>
+</section>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const labels = {A:'仅连接', B:'门锁状态 0x32', C:'微动事件 0x23', D:'微动电平 0x28',
+  E:'日常组合 0x23 + 0x32', F:'电平与锁态 0x28 + 0x32', G:'三路对照 0x23 + 0x32 + 0x28', H:'扩展状态 0x36'};
+const trials = ['单次观察','空白对照','第 1 轮','第 2 轮'];
+const groups = Object.keys(labels);
+const names = {dk:'新钥匙 DK', legacy:'老钥匙'};
+const api = '/api/ble/micro-diag';
+const outcomes = {running:'观察中', held:'观察期未断链', dropped:'连接中断', cancelled:'已停止',
+  openFailed:'未能连接或认证', writeFailed:'订阅写入失败', refused:'DK 疑似拒绝订阅（0x60）',
+  authLost:'车机认证已失效', lost:'连接失效，原因未记录', cleanup:'连接清理超时'};
+const buttons = Array.from($('groups').querySelectorAll('button'));
+let state = null, selected = 'A', posting = false, online = false, timer, generation = 0;
+let latestRun = 0, leaving = false, paired = false;
+const cache = new Map();
+const done = r => r && r.outcome !== 'running';
+const isActive = () => state && state.phase !== 'idle';
+const ms = n => n == null ? '—' : n + ' ms';
+const firstEdge = r => Math.min(r.c23?.edgeMs ?? Infinity, r.c28?.edgeMs ?? Infinity);
+const hex = b => '0x' + b.toString(16).toUpperCase().padStart(2,'0');
+function outcome(r) {
+  if (r.dropMs != null && r.outcome === 'dropped') {
+    const t = r.cueMs == null ? '准备时' : r.dropMs < r.cueMs ? '静置时' :
+      (r.trial === 1 ? '空白开始后 ' : '提示后 ') + ms(r.dropMs - r.cueMs);
+    return t + ' 断链（' + r.reason + '）';
+  }
+  return outcomes[r.outcome] || '未完成';
+}
+const phases = ['quiet','action','rest'];
+const count = n => n === 255 ? '255+' : String(n);
+const counts = a => a.map(count).join('/');
+function changes(c,stage) {
+  if (!c?.[stage]) return [];
+  return c[stage].split(',').map(s => s.split(':').map(Number));
+}
+function fields(c,stage) {
+  return changes(c,stage).map(([j,n,bits]) => 'p[' + j + ']×' + count(n) + '(' + hex(bits) + ')').join('、');
+}
+function diffLines(c,blank) {
+  if (!c.samples) return [];
+  const spans = blank ? ['静置','空白前段','空白后段'] : ['静置','操作','松开观察'];
+  const lines = ['  分段 ' + counts(c.samples) + ' 条'];
+  if (c.gaps) lines.push('  上报间隔超过 3.5 秒 ' + count(c.gaps) + ' 次，未跨间隔比较');
+  if (c.wake?.some(Boolean)) lines.push('  唤醒线索 ' + counts(c.wake) + ' 次' +
+      (c.wakeMs != null ? '，观察期首次在 ' + ms(c.wakeMs) : ''));
+  for (let k=0;k<3;k++) {
+    const text = fields(c,phases[k]);
+    if (text) lines.push('  ' + spans[k] + '变化 ' + text);
+  }
+  if (c.changeMs != null) lines.push('  观察期首次字段变化 ' + ms(c.changeMs));
+  else lines.push(c.samples[1] + c.samples[2] < 2 ? '  观察期样本不足' : '  观察期未记录字段变化');
+  if (c.returned) {
+    const p = [];
+    for (let i=0;i<14;i++) if (c.returned & (1 << i)) p.push('p['+(i+1)+']');
+    lines.push('  曾回到静置末值 ' + p.join('、'));
+  }
+  return lines;
+}
+function noticeLine(n,r) {
+  let text = hex(n.type) + ' 被动接收 ' + n.frames + ' 条，首末 ' + n.firstMs + ' / ' + ms(n.lastMs) +
+    '，分段 ' + counts(n.samples);
+  if (n.afterMs != null && r.cueMs != null) text += (r.trial === 1 ? '，空白开始后 ' : '，提示后 ') +
+    ms(n.afterMs-r.cueMs) + ' 首次收到';
+  if (r.dropMs != null) text += '，末条距断链 ' + ms(r.dropMs-n.lastMs);
+  return text;
+}
+function detail(g,r) {
+  const lines = [], blank = r.trial === 1;
+  lines.push((names[r.key] || '钥匙未就绪') + ' · 建连认证 ' + ms(r.authMs) + ' · 连接间隔 ' + ms(r.intervalMs));
+  let plan = g === 'A' ? '未额外订阅' : '订阅未写入';
+  if (r.writes?.length) {
+    plan = '订阅 ' + r.writes.map(w => hex(w.type) + (w.ms == null ? ' 写入失败' : ' ' + ms(w.ms) +
+      (w.refused ? ' 疑似被拒' : ' 已写入'))).join(' → ');
+    if (!r.written) plan += '（未全部写入）';
+  } else if (r.written) plan = '第 ' + ms(r.writeMs) + ' 订阅已写入';
+  lines.push(plan + ' · 本轮用时 ' + ms(r.elapsedMs));
+  if (r.cueMs != null && r.elapsedMs >= r.cueMs)
+    lines.push('第 ' + ms(r.cueMs) + (blank ? ' 进入空白时段，全程不按' : ' 进入按键时段'));
+  if (r.dropMs != null) {
+    lines.push('第 ' + ms(r.dropMs) + ' 断链，原因码 ' + r.reason + (r.reason === 531 ? '（对端结束连接）' : ''));
+    const edge = firstEdge(r);
+    if (Number.isFinite(edge)) lines.push('首次 0→1 后 ' + ms(r.dropMs - edge) + ' 断链');
+  }
+  for (const ch of ['23','28','32','36']) {
+    const c = r['c'+ch];
+    if (!c || (ch === '36' && !c.frames && g !== 'H')) continue;
+    let s = '0x' + ch + ' 上报 ' + c.frames + ' 条';
+    if (c.invalid) s += '，无效 ' + c.invalid + ' 条';
+    if (ch === '36') s += '（仅状态对照）';
+    else if (c.value >= 0) s += '，末值 ' + (ch === '32' ? ['已解锁','已锁定'][c.value] : c.value);
+    if (c.lastMs != null && r.dropMs != null) s += '，断链前 ' + ms(r.dropMs - c.lastMs);
+    if (c.edgeMs != null) s += '，第 ' + ms(c.edgeMs) + ' 发生 0→1';
+    else if (c.highMs != null) s += '，第 ' + ms(c.highMs) + ' 收到高电平，未确认 0→1';
+    if (c.fallMs != null) s += '，第 ' + ms(c.fallMs) + ' 发生 1→0';
+    if (ch === '32' && r.lockSamples) {
+      s += '，分段 '+counts(r.lockSamples)+' 条';
+      if (r.quietLockAge != null) s += '，静置末次' + (['已解锁','已锁定'][r.quietLock] || '未知') +
+        '，距观察期开始 '+ms(r.quietLockAge);
+    }
+    lines.push(s,...diffLines(c,blank));
+  }
+  lines.push(r.c25 ? noticeLine(r.c25,r) : '0x25 被动接收 0 条');
+  for (const n of r.other || []) lines.push(noticeLine(n,r));
+  if (r.overflow) lines.push('其他类型超出记录上限，共 ' + r.overflow + ' 条');
+  if (r.cleanupFailed) lines.push('连接清理超时，请稍后重试');
+  return lines.join('\n');
+}
+const usable = r => done(r) && !r.cleanupFailed && r.cueMs != null &&
+  (r.outcome === 'held' || (r.trial >= 2 && r.outcome === 'dropped' && r.dropMs >= r.cueMs));
+function bitsAt(c,stage,j) {
+  return changes(c,stage).find(v => v[0] === j)?.[2] || 0;
+}
+// Keep repeated evidence separate from switch recognition. A match needs the
+// same bit on both operations, a quiet reference and no such drift in blank.
+function compareRuns(rows) {
+  if (rows.length !== 3 || rows.some((r,i) => !usable(r) || r.trial !== i+1 || r.key !== rows[0].key))
+    return '对照尚未完成，需同一把钥匙的空白记录和两轮操作。';
+  const [,a,b] = rows, lines = [];
+  const locks = rows.filter(r=>r.quietLock>=0).map(r=>r.quietLock);
+  if (new Set(locks).size>1) lines.push('静置末次锁态不同，建议保持相同锁态重测。');
+  for (const ch of ['23','28','36']) {
+    const [c,x,y] = rows.map(r=>r['c'+ch]);
+    if (![c,x,y].some(v=>v?.frames)) continue;
+    const name = '0x'+ch;
+    if (ch !== '36') {
+      const usableLevels = [x,y].every(v=>v.frames>v.invalid && v.samples?.[1]);
+      const hits = [a,b].filter(r=>r['c'+ch].edgeMs != null).length;
+      if (usableLevels) lines.push(name + ' 上升沿 ' + hits + '/2，空白' +
+        (c.edgeMs != null ? '也有上升沿' : c.frames>c.invalid ? '未见上升沿' : '缺少有效电平'));
+      else lines.push(name+' 部分轮次缺少有效电平');
+      if ([c,x,y].some(v=>v.wake?.some(Boolean)))
+        lines.push(name+' 唤醒线索（空白/一/二）' + [c,x,y].map(v=>(v.wake || []).reduce((a,n)=>a+n,0)).join('/')+' 次');
+    }
+    if (![c,x,y].every(v=>v?.samples?.[0]>=2 && v.samples[1]>0 && !v.gaps) || c.samples[1]<2 || !c.samples[2]) {
+      lines.push(name+' 对照样本不足'); continue;
+    }
+    const common = [], returned = [], readiness = [];
+    for (let j=1;j<=14;j++) {
+      const noise = phases.reduce((mask,phase)=>mask|bitsAt(c,phase,j),0) |
+                    bitsAt(x,'quiet',j) | bitsAt(y,'quiet',j);
+      const bits = bitsAt(x,'action',j) & bitsAt(y,'action',j) & ~noise;
+      if (!bits) continue;
+      if ((ch==='23' && (j===2 || j===3)) || (ch==='28' && (j===2 || j===11))) {
+        readiness.push('p['+j+']('+hex(bits)+')');
+        continue;
+      }
+      common.push('p['+j+']('+hex(bits)+')');
+      if (x.returned & y.returned & (1<<(j-1))) returned.push('p['+j+']');
+    }
+    if (readiness.length) lines.push(name+' 启动或挡位字段两轮均变化 '+readiness.join('、'));
+    lines.push(name + (common.length ? ' 两轮同位变化 ' + common.join('、') :
+      readiness.length ? ' 未见其他两轮同位变化' : ' 排除空白和静置波动后，未见两轮同位变化'));
+    if (returned.length) lines.push(name+' 两轮均回到静置末值 '+returned.join('、'));
+  }
+  const passive = r => [r.c25,...(r.other||[])].filter(Boolean);
+  const types = new Set([0x25,...rows.flatMap(r=>passive(r).map(n=>n.type))]);
+  for (const type of types) {
+    const groups = rows.map(r=>passive(r).find(n=>n.type===type));
+    const hits = groups.slice(1).filter(n=>n?.samples?.[1]).length;
+    const noise = !!groups[0] || groups.slice(1).some(n=>n?.samples?.[0]);
+    const clipped = type !== 0x25 && rows.some(r=>r.overflow);
+    lines.push(hex(type)+' 操作前段收到通知 '+hits+'/2'+(noise?'，空白或静置也有上报':clipped?'，其他类型记录已满':''));
+  }
+  lines.push('同位变化、唤醒和通知仅供对照，不代表已识别按键。');
+  return lines.join('\n');
+}
+const slot = r => Math.max(0,(r.trial || 0) - 1);
+function slots(g,r) {
+  if (!r) return [];
+  const pairs = [[0,r.blankRun],[1,r.firstRun]];
+  if (done(r)) pairs.push([slot(r),r.run]);
+  return pairs.filter(([,run])=>run).map(([i,run])=>({id:g+i,run}));
+}
+function entries(g,r) {
+  // Old single-run responses already included their full reading.
+  if (done(r) && r.c23) return [r];
+  return slots(g,r).map(({id,run})=>cache.get(id)?.run === run ? cache.get(id) : null).filter(Boolean);
+}
+function report(g,rows) {
+  const lines = [];
+  if (rows.length === 3) lines.push(compareRuns(rows));
+  for (const r of rows) lines.push(trials[r.trial||0]+' · '+outcome(r)+'\n'+detail(g,r));
+  return lines.join('\n\n');
+}
+function renderRows(rows) {
+  const open = new Set(Array.from($('records').querySelectorAll('details[open]'), n => n.dataset.id));
+  const keys = groups.filter(g => slots(g,rows[g]).length);
+  $('empty').hidden = !!keys.length;
+  $('legend').hidden = !keys.length;
+  $('count').textContent = keys.length + ' / ' + groups.length + ' 已记录';
+  $('records').replaceChildren();
+  for (const g of keys) {
+    const r = rows[g], d = document.createElement('details'), list = entries(g,r);
+    d.dataset.id = g;
+    d.open = open.has(g);
+    const title = document.createElement('summary'), key = document.createElement('b');
+    key.className = 'key'; key.textContent = g;
+    const span = document.createElement('span'), result = document.createElement('small');
+    span.textContent = labels[g];
+    result.textContent = trials[r.trial||0] + ' · ' + outcome(r);
+    result.className = r.outcome === 'held' && !r.cleanupFailed ? 'ok' : 'warn';
+    span.append(result); title.append(key,span); d.append(title);
+    const add = (title,text,cls='') => {
+      const reading = document.createElement('div'), heading = document.createElement('strong');
+      reading.className = 'reading '+cls; heading.textContent=title;
+      reading.append(heading,document.createTextNode(text)); d.append(reading);
+    };
+    if (list.length < slots(g,r).length) add('正在读取本组记录…','');
+    if (list.length === 3) add('两轮对照',compareRuns(list),'finding');
+    for (const row of list) add(trials[row.trial||0]+' · '+outcome(row),detail(g,row));
+    $('records').append(d);
+  }
+}
+let recordKey = '';
+function showError(message) {
+  $('error').textContent = message;
+  $('error').hidden = !message;
+}
+function nextSlot(r) {
+  if (!r?.trial) return 0;
+  if (!usable(r)) return slot(r);
+  return r.trial === 3 ? 0 : r.trial;
+}
+function haveDetails(s) {
+  return s && groups.every(g => entries(g,s.results[g]).length === slots(g,s.results[g]).length);
+}
+function controls() {
+  const s = state, available = online && s && ['idle','paused'].includes(s.phase);
+  const hasRows = s && groups.some(g=>slots(g,s.results[g]).length);
+  const r = s?.results?.[selected], n = paired ? nextSlot(r) : 0;
+  $('setup').hidden = !!(online && s && !available);
+  for (const b of buttons) {
+    b.disabled = posting || !available;
+    b.setAttribute('aria-pressed', String(selected === b.dataset.id));
+  }
+  $('quick').disabled = $('paired').disabled = posting || !available;
+  $('quick').setAttribute('aria-pressed',String(!paired));
+  $('paired').setAttribute('aria-pressed',String(paired));
+  const trial = available ? (paired ? n+1 : 0) : (r?.trial||0);
+  const complete = available && paired && r?.trial === 3 && usable(r);
+  $('selection').textContent = selected+' 组 · '+labels[selected]+' · '+(complete ? '已完成对照' : trials[trial]);
+  $('guide').textContent = trial ? '空白不按 → 第 1 轮短按 → 第 2 轮短按。每轮手动开始，独立连接。' :
+    '单次连接，记录按键前后的信号及断链。';
+  $('start').disabled = !available || !s.key || posting || leaving;
+  $('start').hidden = online && !available;
+  const retry = done(r) && (!paired || !n || slot(r) === n);
+  $('start').textContent = complete ? '重新开始 '+selected+' 组' :
+    (retry ? '重测 ' : '开始 ') + selected + ' 组' + (paired ? ' · '+trials[n+1] : '');
+  $('restart').hidden = !available || !paired || !(r?.trial >= 2 && usable(r));
+  $('restart').textContent = '重测第 '+slot(r||{})+' 轮';
+  $('restart').disabled = $('start').disabled;
+  $('stop').hidden = online && !isActive();
+  $('stop').disabled = posting || s?.phase === 'stopping';
+  $('copy').disabled = !hasRows || posting || !haveDetails(s);
+  $('clear').disabled = !online || !hasRows || posting || !!isActive();
+}
+function render(data) {
+  const old = state;
+  state = data;
+  online = true;
+  const {phase:p, group:g, results:rows, key} = data, r = rows[g];
+  const seconds = Math.max(0,Math.ceil(data.remainingMs / 1000));
+  const current = r && r.run;
+  if (p !== 'idle' && p !== 'paused') {
+    selected = g; paired = !!r?.trial;
+  } else if (p === 'paused' && current !== latestRun) {
+    selected = r.trial ? g : groups.find(k => !done(rows[k])) || g;
+    paired = !!rows[selected]?.trial;
+    latestRun = current;
+  } else if (p === 'idle' && !old) {
+    const pending = groups.find(k=>rows[k]?.trial && (rows[k].trial<3 || !usable(rows[k])));
+    selected = pending || groups.find(k => !done(rows[k])) || 'A';
+    paired = !!rows[selected]?.trial;
+  }
+  $('badge').textContent = p === 'idle' ? '只读测试' : '控车已暂停';
+  $('meta').textContent = [data.chip.toUpperCase().replace('ESP32','ESP32-'),data.version,names[key] || '无可用蓝牙钥匙'].join(' · ');
+  let title, hint;
+  if (p === 'idle') {
+    if (leaving) { location.replace('/'); return; }
+    title = !key ? '请先启用蓝牙钥匙' : old && old.phase !== 'idle' ? '诊断结束，原设置已恢复' : '选择一组开始';
+    hint = !key ? '返回总览检查钥匙配置。' : '先静置 3 秒。只在绿色按键提示出现时短按。';
+  } else if (p === 'connecting') {
+    title = g + ' 组 · 正在连接并认证'; hint = '请先不要按门把手。';
+  } else if (p === 'quiet') {
+    title = g + ' 组 · 静置中'; hint = r.trial === 1 ? '空白对照，全程不要按门把手。' : '请先不要按，等待倒计时结束。';
+  } else if (p === 'blank') {
+    title = '空白对照 · 请勿按键'; hint = '保持静置，记录没有操作时的自然变化。';
+  } else if (p === 'press') {
+    title = Number.isFinite(firstEdge(r)) ? '已收到信号变化' : '现在按一次门把手';
+    hint = '短按一次并松开，已按过请不要重复按。';
+  } else if (p === 'release') {
+    title = '松开后保持静置'; hint = '不要再按，等待本轮结束。';
+  } else if (p === 'paused') {
+    title = g + ' 组 · ' + trials[r.trial||0] + ' · ' + outcome(r);
+    hint = r.trial && !usable(r) ? '本轮数据不完整，可重测本轮。倒计时结束后恢复原设置。' :
+      r.trial && r.trial < 3 ? '保持初始锁态相同。准备好后手动开始下一轮。' :
+      '可结束并复制摘要，或继续其他组。倒计时结束后恢复原设置。';
+  } else {
+    title = p === 'stopping' ? '正在结束诊断' : '正在整理结果';
+    hint = '请勿再按门把手。';
+  }
+  $('stage').dataset.phase = p;
+  if ($('prompt').textContent !== title) $('prompt').textContent = title;
+  $('hint').textContent = hint;
+  $('timer').textContent = ['quiet','blank','press','release','paused'].includes(p) ? seconds + 's' : '';
+  $('live').hidden = !['quiet','blank','press','release'].includes(p);
+  if (!$('live').hidden)
+    ['23','28','32','36','25'].forEach((ch,i) => {
+      $('live').children[i].textContent = '0x'+ch+'\n'+(ch==='25' ? r.notices||0 : r['c'+ch]?.frames||0)+' 条';
+    });
+  const signature = groups.map(k => rows[k] ? [k,rows[k].run,rows[k].outcome,rows[k].cleanupFailed,
+    entries(k,rows[k]).length].join('-') : '').join('/');
+  if (signature !== recordKey) {
+    recordKey = signature;
+    renderRows(rows);
+    $('notice').textContent = '';
+    $('summary').hidden = true;
+  }
+  controls();
+}
+async function request(body,query='') {
+  const ctrl = new AbortController();
+  const timeout = setTimeout(() => ctrl.abort(), 3500);
+  try {
+    const opts = {signal:ctrl.signal,cache:'no-store'};
+    if (body) Object.assign(opts,{method:'POST',headers:{'X-QCBY-Local':'1','Content-Type':'text/plain'},body});
+    const res = await fetch(api+query,opts);
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || '请求失败，请稍后再试');
+    return json;
+  } finally {clearTimeout(timeout);}
+}
+function offline() {
+  online = false; leaving = false;
+  $('badge').textContent = '状态未知';
+  $('stage').dataset.phase = 'offline';
+  $('prompt').textContent = '与开发板失去联系';
+  $('hint').textContent = '请勿按门把手。重新连接后会自动刷新，页面不会重复启动测试。';
+  $('timer').textContent = '';
+  $('live').hidden = true;
+  controls();
+}
+// Poll the small index while timing a press. Fetch each immutable record
+// only once after closing, in sequence to bound the board's HTTP heap.
+async function readRecords(s,n) {
+  const wanted = groups.flatMap(g=>slots(g,s.results[g]));
+  for (const [id,row] of cache)
+    if (!wanted.some(k=>k.id===id && k.run===row.run)) cache.delete(id);
+  if (!['paused','idle'].includes(s.phase) || haveDetails(s)) return;
+  for (const {id,run} of wanted) {
+    if (cache.get(id)?.run === run || s.results[id[0]]?.c23) continue;
+    try {
+      const row = await request(null,'?record='+id);
+      if (n !== generation || row.run !== run || !done(row)) return;
+      if (!row.c23 || !row.c28 || !row.c32 || !row.c36 || row.key !== s.results[id[0]].key)
+        throw new Error('记录不完整');
+      cache.set(id,row);
+    } catch {
+      if (n === generation) $('notice').textContent = '记录未读取完整，稍后自动重试。';
+      return;
+    }
+  }
+  if (n === generation) render(s);
+}
+async function poll() {
+  if (posting) return;
+  clearTimeout(timer);
+  const n = ++generation;
+  try {
+    const s = await request();
+    if (n === generation) {
+      if (state && state.key !== s.key) cache.clear();
+      render(s);
+      await readRecords(s,n);
+    }
+  } catch {
+    if (n === generation) offline();
+  } finally {
+    if (n === generation) timer = setTimeout(poll,!online ? 1500 : !isActive() ? 3500 : state.phase === 'paused' ? 900 : 350);
+  }
+}
+async function send(body) {
+  if (posting) return;
+  ++generation;
+  clearTimeout(timer);
+  posting = true;
+  controls();
+  showError('');
+  try {
+    await request(body);
+  } catch(e) {
+    leaving = false;
+    showError(e.name === 'AbortError' || e instanceof TypeError ? '未收到确认，正在重新读取状态。' : e.message);
+  } finally {
+    posting = false;
+    await poll();
+  }
+}
+for (const b of buttons) b.onclick = () => {
+  selected = b.dataset.id;
+  if (state?.results[selected]?.trial) paired=true;
+  controls();
+};
+$('quick').onclick = () => {paired=false;controls();};
+$('paired').onclick = () => {paired=true;controls();};
+function start(repeat=false) {
+  const r = state.results[selected], next = repeat ? slot(r) : nextSlot(r);
+  if (r?.trial && (!paired || !next) && !confirm('重新开始会替换 '+selected+' 组已有对照记录，继续吗？')) return;
+  send(selected+(paired ? next : ''));
+}
+$('start').onclick = () => start();
+$('restart').onclick = () => start(true);
+$('stop').onclick = () => send('stop');
+$('clear').onclick = () => {if (confirm('清空板上的全部诊断记录？')) send('clear');};
+$('back').onclick = e => {
+  if (!isActive() && online && !posting) return;
+  e.preventDefault();
+  if (!posting && confirm('结束只读诊断，恢复原设置并返回总览？')) {
+    leaving = true;
+    send('stop');
+  }
+};
+$('copy').onclick = async () => {
+  if (!haveDetails(state)) return;
+  const lines = ['微动只读诊断 · ' + state.chip + ' · ' + state.version,
+    '每轮独立连接，时间从本轮开始计算。分段为静置 3 秒 / 前 4 秒 / 后 4 秒。空白全程不按。字段 p[序号]×次数(变化位掩码)，仅记录变化。提示时间仅供参考，断链不代表按下。'];
+  for (const g of groups) {
+    const list = entries(g,state.results[g]);
+    if (list.length) lines.push(g + ' 组 · ' + labels[g] + '\n' + report(g,list));
+  }
+  const text = lines.join('\n\n'), area = $('summary');
+  let copied = false;
+  try { await navigator.clipboard.writeText(text); copied = true; } catch {
+    area.value = text; area.hidden = false; area.focus(); area.select();
+    area.setSelectionRange(0,text.length);
+    try { copied = document.execCommand('copy'); } catch {}
+  }
+  area.hidden = copied;
+  $('notice').textContent = copied ? '已复制脱敏摘要' : '请长按下方文本全选并复制。';
+};
+document.addEventListener('visibilitychange', () => {if (!document.hidden) poll();});
+poll();
+</script>
+</body>
+</html>

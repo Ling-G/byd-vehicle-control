@@ -12,6 +12,7 @@
 #include "ble_monitor.h"
 #include "ble_vehicle.h"
 #include "boot_button.h"
+#include "micro_diag.h"
 #include "byd_legacy_table.h"
 #include "byd_ble_dk.h"
 #include "cJSON.h"
@@ -42,6 +43,7 @@
 #endif
 
 extern const unsigned char admin_html_start[] asm("_binary_admin_html_start");
+extern const unsigned char micro_diag_html_start[] asm("_binary_micro_diag_html_start");
 
 static const char *const TAG = "local_admin";
 static SemaphoreHandle_t state_mutex;
@@ -255,6 +257,8 @@ void local_admin_control_update(const char *result, const char *reason, bool pen
     if (!pending) byd_legacy_get_progress(&progress);
     xSemaphoreTake(state_mutex, portMAX_DELAY);
     bool is_auto = ble_request_has_guard(&state.command.automatic);
+    bool manual_unlocked = !pending && !is_auto && state.command.action &&
+                           !strcmp(state.command.action, "unlock") && !strcmp(result, "confirmed");
     state.command_state = result;
     state.command_reason = reason;
     state.command_pending = pending;
@@ -270,6 +274,7 @@ void local_admin_control_update(const char *result, const char *reason, bool pen
     }
     xSemaphoreGive(state_mutex);
     if (is_auto) ble_monitor_on_control_update(result, reason, pending);
+    if (manual_unlocked) ble_monitor_manual_unlocked();
     if (!pending) vehicle_operation_release(VEHICLE_OP_CONTROL);
 }
 
@@ -295,7 +300,8 @@ static esp_err_t page(httpd_req_t *req)
     if (local_http_authorize(req, false) == ACCESS_DENIED) return ESP_FAIL;
     local_http_headers(req);
     httpd_resp_set_type(req, "text/html; charset=utf-8");
-    return httpd_resp_sendstr(req, (const char *)admin_html_start);
+    const unsigned char *html = req->user_ctx ? req->user_ctx : admin_html_start;
+    return httpd_resp_sendstr(req, (const char *)html);
 }
 
 static void add_ble_config(cJSON *ble_json, const ble_monitor_status_t *ble, bool status_view)
@@ -336,6 +342,8 @@ static void add_ble_config(cJSON *ble_json, const ble_monitor_status_t *ble, boo
         else cJSON_AddNullToObject(item, "rssi");
         cJSON_AddNumberToObject(item, "lastSeenMs", (double)d->last_seen_ms);
     }
+    cJSON_AddBoolToObject(ble_json, "microEnabled", cfg->micro_enabled);
+    cJSON_AddBoolToObject(ble_json, "microCompat28", cfg->micro_compat28);
     cJSON_AddBoolToObject(ble_json, "autoUnlock", cfg->auto_unlock);
     cJSON_AddBoolToObject(ble_json, "autoUnlockAc", cfg->auto_unlock_ac);
     cJSON_AddBoolToObject(ble_json, "dkAutoPreconnect", cfg->dk_auto_preconnect);
@@ -378,6 +386,21 @@ static void add_ble_vehicle(cJSON *root)
     cJSON_AddNumberToObject(json, "writeFailures", v.write_failures);
     cJSON_AddNumberToObject(json, "frames", v.frames);
     cJSON_AddNumberToObject(json, "ignored", v.ignored);
+    cJSON_AddBoolToObject(json, "microBusy", vehicle_operation_current() == VEHICLE_OP_MICRO);
+    cJSON_AddBoolToObject(json, "diagActive", vehicle_operation_current() == VEHICLE_OP_MICRO_DIAG);
+    micro_view_t m;
+    ble_micro_view(&m);
+    bool listening = m.state == MICRO_LISTENING && v.connected && v.link == m.link && !m.dropped;
+    bool compat28 = false;
+    bool present = listening && m.phone_at > 0 && m.phone_at == ble_monitor_micro_session(&compat28) &&
+                   compat28 == m.compat28;
+    cJSON_AddBoolToObject(json, "microReady", present && ble_micro_ready(now));
+    if (present && !m.resumed) {
+        cJSON_AddNumberToObject(json, "micro23", m.primary.frames);
+        cJSON_AddNumberToObject(json, "micro28", m.aux.frames);
+        if (m.aux_paused) cJSON_AddBoolToObject(json, "micro28Paused", true);
+        cJSON_AddNumberToObject(json, "microRejected", m.rejected);
+    }
 }
 
 static esp_err_t read_ble_vehicle(httpd_req_t *req)
@@ -394,6 +417,224 @@ static esp_err_t read_ble_vehicle(httpd_req_t *req)
     cJSON *json = cJSON_CreateObject();
     if (json) cJSON_AddBoolToObject(json, "queued", true);
     return local_http_json(req, json);
+}
+
+// All times are relative to the run, never to a browser clock.
+static void add_diag_channel(cJSON *row, const char *name, const diag_channel_t *c, int64_t start)
+{
+    cJSON *obj = cJSON_AddObjectToObject(row, name);
+    if (!obj) return;
+    cJSON_AddNumberToObject(obj, "frames", c->frames);
+    cJSON_AddNumberToObject(obj, "invalid", c->invalid);
+    cJSON_AddNumberToObject(obj, "value", c->value);
+    if (c->last_at) cJSON_AddNumberToObject(obj, "lastMs", (double)(c->last_at - start));
+    if (c->high_at) cJSON_AddNumberToObject(obj, "highMs", (double)(c->high_at - start));
+    if (c->edge_at) cJSON_AddNumberToObject(obj, "edgeMs", (double)(c->edge_at - start));
+    if (c->fall_at) cJSON_AddNumberToObject(obj, "fallMs", (double)(c->fall_at - start));
+}
+
+static void add_diag_counts(cJSON *obj, const char *name, const uint8_t v[DIAG_WINDOWS])
+{
+    int counts[] = {v[DIAG_QUIET], v[DIAG_ACTION], v[DIAG_REST]};
+    cJSON_AddItemToObject(obj, name, cJSON_CreateIntArray(counts, DIAG_WINDOWS));
+}
+
+static void add_diag_diff(cJSON *row, const char *channel, const diag_diff_t *d)
+{
+    if (!d->frames[0] && !d->frames[1] && !d->frames[2]) return;
+    cJSON *obj = cJSON_GetObjectItemCaseSensitive(row, channel);
+    if (!obj) return;
+    add_diag_counts(obj, "samples", d->frames);
+    add_diag_counts(obj, "wake", d->wake);
+    if (d->first_wake_ms) cJSON_AddNumberToObject(obj, "wakeMs", d->first_wake_ms);
+    if (d->first_change_ms) cJSON_AddNumberToObject(obj, "changeMs", d->first_change_ms);
+    if (d->returned) cJSON_AddNumberToObject(obj, "returned", d->returned);
+    if (d->gaps) cJSON_AddNumberToObject(obj, "gaps", d->gaps);
+    // Sparse decimal triples: field number, change count, changed bits. A
+    // fixed bounded string per window avoids hundreds of cJSON allocations.
+    const char *const names[] = {"quiet", "action", "rest"};
+    for (int w = 0; w < DIAG_WINDOWS; ++w) {
+        char list[DIAG_FIELDS * sizeof("14:255:255,")];
+        size_t used = 0;
+        for (unsigned j = 0; j < DIAG_FIELDS; ++j) {
+            if (!d->changes[w][j]) continue;
+            int n = snprintf(list + used, sizeof(list) - used, "%s%u:%u:%u", used ? "," : "",
+                             j + 1, (unsigned)d->changes[w][j], (unsigned)d->bits[w][j]);
+            if (n < 0 || (size_t)n >= sizeof(list) - used) return;
+            used += (size_t)n;
+        }
+        if (used) cJSON_AddStringToObject(obj, names[w], list);
+    }
+}
+
+static void add_diag_notice(cJSON *obj, const diag_notice_t *n)
+{
+    if (!obj) return;
+    cJSON_AddNumberToObject(obj, "type", n->type);
+    cJSON_AddNumberToObject(obj, "frames", n->frames);
+    cJSON_AddNumberToObject(obj, "firstMs", n->first_ms);
+    cJSON_AddNumberToObject(obj, "lastMs", n->last_ms);
+    if (n->first_after_ms) cJSON_AddNumberToObject(obj, "afterMs", n->first_after_ms);
+    add_diag_counts(obj, "samples", n->count);
+}
+
+static void add_diag_result(cJSON *row, unsigned group, const diag_result_t *r, int64_t now,
+                            const diag_trace_t *trace, const unsigned *prior)
+{
+    static const char *const outcome[] = {
+        "running", "held", "dropped", "cancelled", "openFailed", "writeFailed",
+        "refused", "authLost", "lost", "cleanup"
+    };
+    if (!row) return;
+    int64_t start = r->start_at;
+    cJSON_AddNumberToObject(row, "run", r->run);
+    cJSON_AddNumberToObject(row, "trial", r->trial);
+    if (prior && prior[0]) cJSON_AddNumberToObject(row, "blankRun", prior[0]);
+    if (prior && prior[1]) cJSON_AddNumberToObject(row, "firstRun", prior[1]);
+    cJSON_AddStringToObject(row, "key", r->dk ? "dk" : "legacy");
+    cJSON_AddStringToObject(row, "outcome", outcome[r->outcome]);
+    if (r->cleanup_failed) cJSON_AddBoolToObject(row, "cleanupFailed", true);
+    if (r->cue_at) cJSON_AddNumberToObject(row, "cueMs", (double)(r->cue_at - start));
+    if (r->drop_at) {
+        cJSON_AddNumberToObject(row, "dropMs", (double)(r->drop_at - start));
+        cJSON_AddNumberToObject(row, "reason", r->reason);
+    }
+    if (!trace && r->outcome != DIAG_NONE) return;  // compact poll index
+    cJSON_AddNumberToObject(row, "elapsedMs", (double)((r->end_at ? r->end_at : now) - start));
+    cJSON_AddBoolToObject(row, "written", r->written);
+    if (r->interval) cJSON_AddNumberToObject(row, "intervalMs", r->interval * 1.25);
+    if (r->auth_at) cJSON_AddNumberToObject(row, "authMs", (double)(r->auth_at - start));
+    if (r->write_at) cJSON_AddNumberToObject(row, "writeMs", (double)(r->write_at - start));
+    add_diag_channel(row, "c23", &r->primary, start);
+    add_diag_channel(row, "c28", &r->aux, start);
+    add_diag_channel(row, "c32", &r->lock, start);
+    add_diag_channel(row, "c36", &r->compare, start);
+    cJSON_AddNumberToObject(row, "notices", r->notices);
+    if (!trace) return;
+    cJSON *writes = cJSON_AddArrayToObject(row, "writes");
+    if (writes) for (unsigned i = 0; i < r->attempted; ++i) {
+        cJSON *step = cJSON_CreateObject();
+        if (!step) break;
+        cJSON_AddItemToArray(writes, step);
+        cJSON_AddNumberToObject(step, "type", micro_diag_type(group, i));
+        if (i < r->submitted) cJSON_AddNumberToObject(step, "ms", r->sent_ms[i]);
+        if (r->refused && i + 1 == r->submitted) cJSON_AddBoolToObject(step, "refused", true);
+    }
+    add_diag_diff(row, "c23", &trace->primary);
+    add_diag_diff(row, "c28", &trace->aux);
+    add_diag_diff(row, "c36", &trace->compare);
+    if (r->lock.frames) {
+        add_diag_counts(row, "lockSamples", trace->lock_samples);
+        if (trace->lock_samples[DIAG_QUIET]) {
+            cJSON_AddNumberToObject(row, "quietLock", trace->quiet_lock);
+            cJSON_AddNumberToObject(row, "quietLockAge", trace->quiet_lock_age);
+        }
+    }
+    if (trace->notice.frames) add_diag_notice(cJSON_AddObjectToObject(row, "c25"), &trace->notice);
+    cJSON *other = cJSON_AddArrayToObject(row, "other");
+    if (other) for (unsigned i = 0; i < DIAG_OTHERS && trace->other[i].frames; ++i) {
+        cJSON *n = cJSON_CreateObject();
+        if (!n) break;
+        cJSON_AddItemToArray(other, n);
+        add_diag_notice(n, &trace->other[i]);
+    }
+    if (trace->overflow) cJSON_AddNumberToObject(row, "overflow", trace->overflow);
+}
+
+// One completed record per request. Never build all 24 full traces on a C3.
+static esp_err_t diag_record(httpd_req_t *req, const char *query)
+{
+    if (strlen(query) != 10 || memcmp(query, "?record=", 8) ||
+        query[8] < 'A' || query[8] >= 'A' + DIAG_GROUPS || query[9] < '0' || query[9] > '2')
+        return local_http_error(req, "400 Bad Request", "诊断记录参数无效", false);
+    unsigned group = query[8] - 'A';
+    diag_result_t r;
+    diag_trace_t trace;
+    if (!micro_diag_record(group, query[9] - '0', &r, &trace))
+        return local_http_error(req, "409 Conflict", "记录已变更或未完成", false);
+    cJSON *row = cJSON_CreateObject();
+    add_diag_result(row, group, &r, r.end_at, &trace, NULL);
+    return local_http_json(req, row);
+}
+
+static esp_err_t diag_status(httpd_req_t *req)
+{
+    if (local_http_authorize(req, false) == ACCESS_DENIED) return ESP_FAIL;
+    const char *query = strchr(req->uri, '?');
+    if (query) return diag_record(req, query);
+    diag_info_t info;
+    micro_diag_info(&info);
+    diag_trial_t trial = DIAG_SINGLE;
+    // A disconnect can precede the worker's close by one polling cycle.
+    // Never prompt for a press on a link already known to have ended.
+    if (info.phase == DIAG_OBSERVE) {
+        diag_result_t active;
+        micro_diag_result(info.group, &active);
+        trial = active.trial;
+        if (active.drop_at || active.refused || active.outcome != DIAG_NONE) {
+            info.phase = DIAG_CLOSING;
+            info.deadline = 0;
+        }
+    }
+    int64_t now = esp_timer_get_time() / 1000;
+    int64_t until = info.deadline;
+    bool quiet = info.phase == DIAG_OBSERVE && now < until - DIAG_PRESS_MS;
+    if (quiet) until -= DIAG_PRESS_MS;
+    bool press = info.phase == DIAG_OBSERVE && !quiet && now < until;
+    bool rest = press && trial >= DIAG_FIRST && now >= until - DIAG_RELEASE_MS;
+    if (press && trial >= DIAG_FIRST && !rest) until -= DIAG_RELEASE_MS;
+    const char *phase = info.stopping ? "stopping" : info.phase == DIAG_OFF ? "idle" :
+        info.phase == DIAG_PAUSE ? "paused" : info.phase == DIAG_CLOSING ? "closing" :
+        info.phase != DIAG_OBSERVE ? "connecting" : quiet ? "quiet" : !press ? "closing" :
+        trial == DIAG_BLANK ? "blank" : rest ? "release" : "press";
+    byd_legacy_config_status_t cfg;
+    byd_legacy_get_config(&cfg);
+    byd_key_family_t family = byd_key_active(&cfg);
+    bool ready = family == BYD_KEY_DK || (family == BYD_KEY_LEGACY && cfg.ready && cfg.mode != BYD_CLOUD_ONLY);
+    cJSON *root = cJSON_CreateObject();
+    if (!root) return local_http_json(req, NULL);
+    char name[] = {(char)('A' + info.group), 0};
+    cJSON_AddStringToObject(root, "phase", phase);
+    cJSON_AddStringToObject(root, "group", info.phase == DIAG_OFF ? "" : name);
+    cJSON_AddStringToObject(root, "key", ready ? byd_key_family_name(family) : "");
+    cJSON_AddStringToObject(root, "chip", CONFIG_IDF_TARGET);
+    cJSON_AddStringToObject(root, "version", esp_app_get_description()->version);
+    cJSON_AddNumberToObject(root, "remainingMs", until > now ? (double)(until - now) : 0);
+    cJSON *rows = cJSON_AddObjectToObject(root, "results");
+    if (rows) for (unsigned i = 0; i < DIAG_GROUPS; ++i) {
+        diag_result_t r;
+        unsigned prior[2];
+        micro_diag_index(i, &r, prior);
+        if (!r.run) continue;
+        char id[] = {(char)('A' + i), 0};
+        add_diag_result(cJSON_AddObjectToObject(rows, id), i, &r, now, NULL, prior);
+    }
+    return local_http_json(req, root);
+}
+
+static esp_err_t diag_request(httpd_req_t *req)
+{
+    if (local_http_authorize(req, false) == ACCESS_DENIED) return ESP_FAIL;
+    char body[8];
+    size_t len = 0;
+    if (req->content_len >= sizeof(body) || local_http_recv_body(req, body, sizeof(body), &len) != ESP_OK ||
+        len != req->content_len)
+        return local_http_error(req, "400 Bad Request", "诊断参数无效", true);
+    if (len == 4 && !memcmp(body, "stop", 4)) {
+        byd_ble_stop_diag();
+    } else if (len == 5 && !memcmp(body, "clear", 5)) {
+        if (!micro_diag_clear()) return local_http_error(req, "409 Conflict", "请先结束诊断", false);
+    } else if ((len == 1 || (len == 2 && body[1] >= '0' && body[1] <= '2')) &&
+               body[0] >= 'A' && body[0] < 'A' + DIAG_GROUPS) {
+        unsigned trial = len == 1 ? DIAG_SINGLE : DIAG_BLANK + body[1] - '0';
+        if (!byd_ble_start_diag((unsigned)(body[0] - 'A'), trial))
+            return local_http_error(req, "409 Conflict", "请检查钥匙、上轮记录及当前任务，再按顺序开始", false);
+    } else {
+        return local_http_error(req, "400 Bad Request", "请选择 A 至 H 组和有效轮次", false);
+    }
+    cJSON *out = cJSON_CreateObject();
+    if (out) cJSON_AddBoolToObject(out, "ok", true);
+    return local_http_json(req, out);
 }
 
 // Owned by the synchronous HTTP server. The receipt is volatile and is
@@ -1061,6 +1302,8 @@ static esp_err_t ble_config(httpd_req_t *req)
 
     cJSON *root = cJSON_ParseWithLengthOpts(body, len + 1, NULL, true);
     const cJSON *auto_unlock = cJSON_GetObjectItemCaseSensitive(root, "autoUnlock");
+    const cJSON *micro = cJSON_GetObjectItemCaseSensitive(root, "microEnabled");
+    const cJSON *compat28 = cJSON_GetObjectItemCaseSensitive(root, "microCompat28");
     const cJSON *unlock_ac = cJSON_GetObjectItemCaseSensitive(root, "autoUnlockAc");
     const cJSON *dk_preconnect = cJSON_GetObjectItemCaseSensitive(root, "dkAutoPreconnect");
     const cJSON *auto_lock = cJSON_GetObjectItemCaseSensitive(root, "autoLock");
@@ -1082,7 +1325,8 @@ static esp_err_t ble_config(httpd_req_t *req)
     int lock_step_ms = ble.config.lock_step_ms;
     bool step_ok = !cJSON_GetObjectItemCaseSensitive(root, "lockStepMs") ||
                    json_int(root, "lockStepMs", &lock_step_ms);
-    bool parsed = power_cmd && code && (!power || cJSON_IsBool(power)) && (!windows || cJSON_IsBool(windows)) &&
+    bool parsed = (!micro || cJSON_IsBool(micro)) && (!compat28 || cJSON_IsBool(compat28)) &&
+                  power_cmd && code && (!power || cJSON_IsBool(power)) && (!windows || cJSON_IsBool(windows)) &&
                   cJSON_IsBool(auto_unlock) && cJSON_IsBool(auto_lock) &&
                   (!dk_preconnect || cJSON_IsBool(dk_preconnect)) && (!unlock_ac || cJSON_IsBool(unlock_ac)) &&
                   cJSON_IsBool(dry_run) && timeout_ok && samples_ok && step_ok &&
@@ -1095,6 +1339,8 @@ static esp_err_t ble_config(httpd_req_t *req)
         near, far, cooldown, sig_timeout, near_samples,
         dk_preconnect ? cJSON_IsTrue(dk_preconnect) : ble.config.dk_auto_preconnect,
         unlock_ac ? cJSON_IsTrue(unlock_ac) : ble.config.auto_unlock_ac,
+        micro ? cJSON_IsTrue(micro) : ble.config.micro_enabled,
+        compat28 ? cJSON_IsTrue(compat28) : ble.config.micro_compat28,
         power ? cJSON_IsTrue(power) : ble.config.auto_lock_power_off, power_cmd,
         windows ? cJSON_IsTrue(windows) : ble.config.auto_lock_close_windows, code,
         lock_step_ms, &error_message) : ESP_ERR_INVALID_ARG;
@@ -1672,6 +1918,9 @@ void local_admin_start(void)
     httpd_handle_t server;
     static const httpd_uri_t routes[] = {
         { .uri = "/", .method = HTTP_GET, .handler = page },
+        { .uri = "/micro-diag", .method = HTTP_GET, .handler = page, .user_ctx = (void *)micro_diag_html_start },
+        { .uri = "/api/ble/micro-diag", .method = HTTP_GET, .handler = diag_status },
+        { .uri = "/api/ble/micro-diag", .method = HTTP_POST, .handler = diag_request },
         { .uri = "/api/status", .method = HTTP_GET, .handler = status },
         { .uri = "/api/token", .method = HTTP_POST, .handler = update_token },
         { .uri = "/api/refresh", .method = HTTP_POST, .handler = refresh },

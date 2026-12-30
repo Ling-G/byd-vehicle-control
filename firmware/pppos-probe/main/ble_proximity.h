@@ -30,6 +30,7 @@ typedef struct {
     bool signal_loss;
     bool lock;
     bool boot; // Physical trigger, same execution policy. Never a loss/away event.
+    bool verify_before_lock; // Prior micro lock is only a hint to read again, never proof.
     bool dk_auto_preconnect; // Snapshot for the DK unlock executor. No effect on locking.
     bool auto_unlock_ac; // Opt-in, only for the current approach.
     uint8_t device;
@@ -98,6 +99,8 @@ typedef struct {
     bool dry_run;
     bool dk_auto_preconnect;
     bool auto_unlock_ac;
+    bool micro_enabled; // Opt-in, independent of proximity unlock.
+    bool micro_compat28; // Also listen to 0x28, only when explicitly selected.
     bool auto_lock_power_off;
     bool auto_lock_close_windows;
     uint8_t power_off_cmd;

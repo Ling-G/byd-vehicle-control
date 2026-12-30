@@ -30,6 +30,7 @@ bool byd_dk_parse_exchange(byd_dk_session_t *session, const uint8_t *payload, si
                            uint8_t *key_state, uint8_t *crc_ok);
 bool byd_dk_auth_frame(const byd_dk_session_t *session, uint8_t frame[20]);
 bool byd_dk_subscribe_status(const byd_dk_session_t *session, uint8_t type, uint8_t frame[20]);
+bool byd_dk_diag_status36(const byd_dk_session_t *session, uint8_t frame[20]);
 bool byd_dk_control_frame(byd_dk_session_t *session, uint8_t cmd, uint8_t frame[20]);
 bool byd_dk_parse_auth(const uint8_t *payload, size_t len, uint8_t *result);
 bool byd_dk_parse_ack(const uint8_t *payload, size_t len, uint8_t cmd, uint8_t *result);

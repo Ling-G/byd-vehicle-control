@@ -20,7 +20,7 @@ void ble_automation_config_defaults(ble_automation_config_t *config)
 
 bool ble_automation_enabled(const ble_automation_config_t *config)
 {
-    return config->auto_unlock || config->auto_lock;
+    return config->auto_unlock || config->auto_lock || config->micro_enabled;
 }
 
 bool ble_normalize_address(const char *input, char output[BLE_ADDR_STR_LEN + 1])
@@ -155,6 +155,7 @@ bool ble_config_bind_paired(ble_automation_config_t *config, const char *address
     if (changed || normalized[0] == '\0') {
         config->auto_unlock = false;
         config->auto_unlock_ac = false;
+        config->micro_enabled = false;
         config->auto_lock = false;
     }
     return true;
