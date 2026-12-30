@@ -11,6 +11,17 @@
 - **已实测可用**：**21 款宋 Plus DM-i** 测试可用。
 - **其他车型**：**目前其他大多数车型不可用或不稳定**（常见表现为无按键上报、协议字段不一致，或按下门把手后出现 `531` 断链）。
 
+## 测试固件下载（纯蓝牙网页 OTA）
+
+以下为公开脱敏版纯蓝牙测试固件（仅存放于本分支，不占用 Releases）。已刷 `v2.4.x` 的板子可在管理页 **设置 → 固件升级 (OTA)** 上传对应 `.bin`，自动保留 Wi-Fi、钥匙与蓝牙绑定；如需切回正式版，再 OTA 刷回 [Releases](https://github.com/Ling-G/byd-vehicle-control/releases) 的 `v2.4.4` 即可。
+
+| 方案 | 网页 OTA 固件 | SHA-256 |
+| --- | --- | --- |
+| ESP32-C3 纯蓝牙 | [ota-c3-bleonly-v2.4.4-micro.bin](firmware-preview/ota-c3-bleonly-v2.4.4-micro.bin)（[直链下载](https://github.com/Ling-G/byd-vehicle-control/raw/feat/micro-switch/firmware-preview/ota-c3-bleonly-v2.4.4-micro.bin)） | `b2e3644738a50a3f39f93916e9f39e6204506d89678d43ce233e154255a41f39` |
+| ESP32-S3 纯蓝牙 | [ota-s3-bleonly-v2.4.4-micro.bin](firmware-preview/ota-s3-bleonly-v2.4.4-micro.bin)（[直链下载](https://github.com/Ling-G/byd-vehicle-control/raw/feat/micro-switch/firmware-preview/ota-s3-bleonly-v2.4.4-micro.bin)） | `2167256598aedd0014173e6e79f12a98d91caa409dce9c520a1b0456b30b7b0a` |
+
+- 校验文件：[firmware-preview/SHA256SUMS.txt](firmware-preview/SHA256SUMS.txt)
+
 ## 微动控车当前开发进度
 
 当前微动功能处于**实验开发阶段**，默认关闭（仅维护在本分支，暂未合入 `main`）：
