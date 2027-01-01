@@ -1,6 +1,12 @@
 # 比亚迪无感控车套件 v2.4.4
 
-可从 [GitHub Releases](https://github.com/Ling-G/byd-vehicle-control/releases) 直接下载 `vehicle-control.apk`（安卓手机 OTG 一体化刷机 + 配网 + 写钥匙）、`QCBY-ESP32-Flasher.exe`（Windows 单文件刷机助手）和独立网页 OTA 升级包（`ota-*-v2.4.4.bin`）。请使用同一版本的 `SHA256SUMS.txt` 校验文件。
+| 想做什么 | 使用方式 |
+| --- | --- |
+| 新板刷机，后续配网和授权 | [macOS 本地向导](pc-flasher/macos.md) · [Windows 单文件助手](pc-flasher/README.md) · 安卓 OTG |
+| 只用 USB 刷机，无需安装工具链 | [离线网页助手](web-flasher/README.md)，桌面版 Chrome 或 Edge 打开打包好的 HTML |
+| 已有同板型兼容固件 | 在板子管理页「设置 → 固件升级 (OTA)」上传匹配的应用镜像 |
+
+[GitHub Releases](https://github.com/Ling-G/byd-vehicle-control/releases) 提供安卓 `vehicle-control.apk`、Windows `QCBY-ESP32-Flasher.exe` 和 `ota-*-v2.4.4.bin`。请用同一版本的 `SHA256SUMS.txt` 校验。Mac 从[源码启动](pc-flasher/macos.md)，网页单文件可按[构建说明](web-flasher/README.md#从源码生成单文件)生成。
 
 公开版 4G 固件的 `CONFIG_QCBY_GATEWAY_URL` 默认为 `https://gateway.example.com/byd`（占位地址）。使用 4G 兜底前，请在 ESP-IDF menuconfig 的 `QCBY board application` 中设置自建网关的 HTTPS 地址（末尾不加斜杠），重新编译并刷入固件。纯蓝牙版无需配置网关。
 
@@ -13,13 +19,13 @@
 - **自定义 BOOT 按键与临时驻留**：短按（默认临时驻车）与长按 3 秒（默认开关 Wi-Fi）均可自定义为驻车、开关 Wi-Fi、解锁或上锁。
 - **门锁实时核验与锁车重试**：支持纯蓝牙读锁与控车后锁态核验、自动锁车联动间隔调节及 `0x41` 拒绝复核重试。
 - **蓝牙标识与 S3 指示灯**：C3/S3 可自定义蓝牙图标（HID/键盘/钥匙扣等）；ESP32-S3 支持独立调节 TX 灯（Wi-Fi 常亮）与 RGB 灯（临时驻留橙色常亮）亮度。
-- **零门槛刷机与安全写钥匙**：提供安卓 OTG APK 与 Windows 单文件 EXE，支持原生 USB + UART0 双口免换线配网、Watch 扫码写钥匙（HMAC 校验 + 断电回滚）及网页 OTA 无损升级。
+- **刷机与配网**　[macOS](pc-flasher/macos.md)、[Windows](pc-flasher/README.md) 和安卓 OTG 助手支持 USB 配网和 Watch 扫码写钥匙。[网页助手](web-flasher/README.md)可单独完成 USB 刷机。
 
 > 详细功能说明、触发规则与接口文档见 [固件文档](firmware/pppos-probe/README.md)。
 
 ![车控助手管理后台新旧界面对比](docs/ui-v2.4.4-compare.png)
 
-## 两种零门槛上手方式
+## 选择上手方式
 
 ### 方式一：纯安卓手机 OTG（无需电脑）
 准备 Android 8.0+ 手机、支持数据传输的 Type-C / OTG 数据线、ESP32-C3 或 ESP32-S3 开发板，以及装有比亚迪官方 App 的手机：
@@ -28,21 +34,26 @@
 3. 刷完重启后通过 USB 选择 2.4 GHz Wi-Fi 配网（双口固件支持原生 USB 和 UART/COM 口直接配网，无需换线）。
 4. 切换到「扫码写钥匙」页，生成比亚迪 Watch 授权二维码并用比亚迪官方 App 扫码，自动识别老钥匙或新钥匙并一键推送到开发板。
 
-### 方式二：Windows 电脑助手（兼容 Android / iOS 手机）
-准备 **Windows 10/11 x64** 电脑（不支持 Windows 7；旧电脑请改用上方安卓 OTG 或网页 OTA）、USB 数据线和装有比亚迪官方 App 的手机（**Android 和 iOS 都能直接扫电脑屏幕上的二维码**）：
-1. 双击单文件 `QCBY-ESP32-Flasher.exe`，连接开发板原生 USB 接口并识别 ESP32-C3 或 ESP32-S3。
+### 方式二　电脑助手（macOS / Windows，兼容 Android 和 iOS 手机）
+准备 USB 数据线和装有比亚迪官方 App 的手机。按电脑系统选择入口。
+1. **macOS** 按[启动指南](pc-flasher/macos.md)运行 `pc-flasher/启动刷机助手.command`，选对 USB 串口再点「检测芯片」。**Windows 10/11 x64** 双击 [QCBY-ESP32-Flasher.exe](pc-flasher/README.md)，向导会尝试自动识别。
 2. 选择方案（`c3-4g-ble` / `c3-bleonly` / `s3-bleonly`）一键刷入（默认保留 NVS；已有旧版板子也可直接在网页后台上传 `ota-*-v2.4.4.bin` 完成 OTA 升级）。
 3. 通过 USB 写入 2.4 GHz Wi-Fi 并查看局域网管理后台地址、用户名 `admin`、局域网访问口令与板载热点 `QCBY-XXXXXX` 密码。
 4. 在第 5 步生成 BYD Watch 授权二维码，用比亚迪官方 App 扫码，自动识别老钥匙（Legacy）或新钥匙（DK）并通过跨端校验一键写入开发板。
 
 已配好网络的板子可从第 1 步直达写钥匙步骤。绑定 iPhone 时请在后台「蓝牙」页点击 **开启配对模式**，再到 iPhone「设置 → 蓝牙」中点击 `QCBY-Key-XXXXXX` 配对。详见[刷机助手指南](pc-flasher/README.md)。公开仓库为 [Ling-G/byd-vehicle-control](https://github.com/Ling-G/byd-vehicle-control)。
 
-## 四个模块
+### 方式三　浏览器通过 USB 刷机
+
+按[网页助手指南](web-flasher/README.md)用桌面版 Chrome 或 Edge 打开单文件 HTML。选择硬件方案，连接开发板，核对芯片、版本和容量后点「确认写入」。连接可能重置板子。刷写会覆盖原程序和分区表，请先备份。要继续配网，请在电脑助手中选「跳过刷机，直接配 Wi-Fi」。
+
+## 项目结构
 
 | 模块 | 用途 |
 | --- | --- |
 | [app/](app/) | 「车控配网助手」`v2.4.4`（Android 8.0+）。支持 USB OTG 直刷 ESP32-C3/S3（内置 3 套最新固件 + 标准 4 分区 ZIP 导入）、USB 串口配网，以及 Watch 扫码自动识别老钥匙（Legacy）/ 新钥匙（DK）、AndroidKeyStore AES-GCM 本地加密缓存与跨端校验写入。仅声明 `android.permission.INTERNET`（USB Host 为可选硬件特性）。 |
-| [pc-flasher/](pc-flasher/) | Windows x64 单文件刷机助手 `v2.4.4`。内置 3 套最新固件（12 个分区镜像）、USB 配网及基于 Unicorn 的 ARM64 Watch 扫码（自动识别老钥匙/新钥匙 DK）与跨端校验写入功能。运行免装 Python 和 ESP-IDF。 |
+| [pc-flasher/](pc-flasher/README.md) | [macOS 启动脚本](pc-flasher/macos.md)与 Windows x64 单文件助手共用 Python 后端和本机网页向导。支持 3 套固件、USB 配网和扫码授权。 |
+| [web-flasher/](web-flasher/README.md) | Web Serial 纯前端刷机助手，与电脑向导共用固件清单，打包后无需本地服务。 |
 | [firmware/pppos-probe/](firmware/pppos-probe/README.md) | 三种板型均内置 BYD Legacy + DK 双协议蓝牙直控、纯蓝牙门锁核验、解锁后自动开空调、原子钥匙存储、远距预连、纯蓝牙自动熄火/关窗、车旁失联兜底锁车、最多 4 台多设备绑定、iOS HID `0x1812` 配对和 USB 配网。默认短按 BOOT 切换临时驻留模式、长按 3 秒切换 Wi-Fi（均可在「设置 → BOOT 按键」自定义为驻车/Wi-Fi/解锁/上锁）；C3 用 GPIO9，S3 用 GPIO0。4 MB 双槽 Web OTA 保持既有分区布局并保留 NVS。仅 ML307A 版支持 4G 兜底。 |
 | [gateway/](gateway/) | Java 17 独立 4G 兜底网关。源码和资源均在 `gateway/src/main/`，构建不依赖 Android 工程。 |
 
@@ -50,7 +61,7 @@ USB 配网使用 `QCBY_HELLO`、`QCBY_WIFI_SCAN`、`QCBY_WIFI_SET` 和 `QCBY_NET
 
 ## 从源码构建
 
-以下 PowerShell 命令均从仓库根目录执行。仅使用成品 APK / EXE 可跳过本节。
+以下命令从仓库根目录执行。使用成品 APK、EXE 或 HTML 可跳过本节。[Mac 向导](pc-flasher/macos.md)无需编译。
 
 ### Android 与网关
 
@@ -71,7 +82,7 @@ USB 配网使用 `QCBY_HELLO`、`QCBY_WIFI_SCAN`、`QCBY_WIFI_SET` 和 `QCBY_NET
 
 ### 固件
 
-在 ESP-IDF 5.5.6 环境中按板型选择一条命令。三套配置使用独立构建目录。
+在 ESP-IDF 5.5.6 环境中按板型选择一条命令。PowerShell 与 [macOS zsh](pc-flasher/macos.md) 均可执行。三套配置使用独立构建目录。
 
 ```powershell
 # c3-4g-ble
@@ -84,6 +95,10 @@ idf.py -C firmware/pppos-probe -B build/vehicle-ble-c3 -D IDF_TARGET=esp32c3 -D 
 idf.py -C firmware/pppos-probe -B build/vehicle-ble-s3 -D IDF_TARGET=esp32s3 -D SDKCONFIG=sdkconfig.ble-s3 -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.status.defaults;sdkconfig.bleonly.defaults" build
 ```
 
+### macOS 和网页助手
+
+[Mac 启动和自检](pc-flasher/macos.md)会自动准备固件。若只构建[网页助手](web-flasher/README.md#从源码生成单文件)，可单独运行固件准备脚本。
+
 ### Windows 刷机助手
 
 使用 Python 3.13 x64 和已准备好的 `pc-flasher/firmware-bundles/`（12 个分区镜像 + `manifest.json`）。打包前如有固件更新，先同步镜像和清单。
@@ -92,6 +107,15 @@ idf.py -C firmware/pppos-probe -B build/vehicle-ble-s3 -D IDF_TARGET=esp32s3 -D 
 powershell -NoProfile -ExecutionPolicy Bypass -File .\pc-flasher\build_exe.ps1
 .\pc-flasher\dist\QCBY-ESP32-Flasher.exe --self-check
 ```
+
+## 给 Agent 的任务说明
+
+将下方内容交给 Agent，补充你的系统、板型和目标。
+
+> 请先读项目结构和对应平台指南，判断我要做的是空板首刷、已有固件 OTA，还是配网。核对板型与版本，区分 C3 裸板、C3 外接 ML307A、S3 裸板。不要把单独的 OTA 镜像写到空板。只在相关模块改动，完成后报告文件、检查结果与尚未实测的部分。未经我明确授权，不要连接或重置串口、写入固件、擦除配置或操作车辆。不要索取或输出任何凭据、二维码或原始串口日志。
+
+- 电脑向导涉及 `pc-flasher/flasher_app.py`、`hardware.py` 和 `web/`。先按[macOS](pc-flasher/macos.md)或[Windows](pc-flasher/README.md#自检与重新打包)指南自检，再在 `pc-flasher/` 的 Python 环境中运行 `python -m unittest discover -s tests -v`。
+- 网页助手涉及 `web-flasher/app.js`、`firmware.js` 和 `build.mjs`。按[构建说明](web-flasher/README.md#从源码生成单文件)准备镜像和依赖，执行 `npm test` 与 `npm run build`。不要提交依赖、固件缓存或构建产物。
 
 ## 使用边界与许可
 
@@ -114,6 +138,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\pc-flasher\build_exe.ps1
 
 感谢 [@kfzx3427](https://github.com/kfzx3427) 在 [PR #6](https://github.com/Ling-G/byd-vehicle-control/pull/6) 中贡献的「车机蓝牙角色」方案，已整合至 `v2.4.3` 及后续正式版。
 
-固件基于 [ESP-IDF](https://github.com/espressif/esp-idf) 开发。Windows 助手使用 [esptool](https://github.com/espressif/esptool) 刷写固件，并使用 [Unicorn](https://github.com/unicorn-engine/unicorn) 运行扫码授权所需的 ARM64 代码。Android 助手使用 [esp-flasher-stub](https://github.com/espressif/esp-flasher-stub/releases/tag/v1.0.0) 的刷写程序，详见[许可说明](app/src/main/assets/esptool-stubs/README.md)。
+固件基于 [ESP-IDF](https://github.com/espressif/esp-idf) 开发。[macOS](pc-flasher/macos.md) 和 [Windows](pc-flasher/README.md) 助手使用 [esptool](https://github.com/espressif/esptool) 刷写固件，并使用 [Unicorn](https://github.com/unicorn-engine/unicorn) 运行扫码授权所需的 ARM64 代码。网页助手使用 [esptool-js](https://github.com/espressif/esptool-js)。Android 助手使用 [esp-flasher-stub](https://github.com/espressif/esp-flasher-stub/releases/tag/v1.0.0) 的刷写程序，详见[许可说明](app/src/main/assets/esptool-stubs/README.md)。
 
 本项目由作者主导设计与实车验证，并借助 **Google Antigravity / Gemini**、**OpenAI GPT / Codex** 与 **DeepSeek** 协作完成代码开发、调试与文档编写。

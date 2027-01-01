@@ -214,7 +214,7 @@ C3 纯蓝牙、C3 + ML307A 和 S3 纯蓝牙都支持新钥匙 DK 和老钥匙 Le
 
 ## v2.3.0 钥匙写入和恢复
 
-- 新版 Windows 助手和 Android APP 仅在 `GET /api/status` 返回 `keyStorageReady=true` 和 `keyWriteVersion=1` 后写入。每次提交带独立随机编号和校验值。固件用解析后的完整配置重算并核对，拒绝缺失校验头、缺少必要字段或用旧数据代替新凭据的受校验请求。
+- 新版电脑助手（[Windows](../../pc-flasher/README.md) / [macOS](../../pc-flasher/macos.md)）和 Android APP 仅在 `GET /api/status` 返回 `keyStorageReady=true` 和 `keyWriteVersion=1` 后写入。每次提交带独立随机编号和校验值。固件用解析后的完整配置重算并核对，拒绝缺失校验头、缺少必要字段或用旧数据代替新凭据的受校验请求。
 - 启用项、凭据和老钥匙预连偏好在同一次操作中保存。写入前短暂保存旧值，提交后从 NVS 读回并比较，全部相符后移除恢复记录，再更新运行状态。遇到写入错误时尝试恢复。重启时先处理未完成的记录，恢复仍失败会停用钥匙读写并标出存储异常。保留现有 v1 记录和分区。
 - 受校验写入的 POST 回包和随后的状态查询均返回本次 `keyWriteId`，只保留在内存。切换、清除、重新编辑钥匙或重启都会使旧编号失效。工具在写入回复丢失时仅查询一次状态，不重发原请求。校验只用于发现传输与存储不一致，管理接口仍使用本地 HTTP，请使用受信任的网络或开发板加密热点。
 - 管理页局部编辑和旧工具仍可使用原有配置接口。只有新版工具的完整写入提供跨端校验。保存老钥匙偏好不会自动切换已选的 DK。钥匙设置改变后取消先前未发送的自动重试，保留手机接近状态与冷却时间。
@@ -222,7 +222,7 @@ C3 纯蓝牙、C3 + ML307A 和 S3 纯蓝牙都支持新钥匙 DK 和老钥匙 Le
 
 ## 构建
 
-在 ESP-IDF 5.5.6 PowerShell 环境中，从仓库根目录按上表顺序选择对应命令。`-B` 指定各自的构建输出目录，由构建工具创建。两种纯 BLE 方案均需最后加载 `sdkconfig.bleonly.defaults`。
+在已激活 ESP-IDF 5.5.6 的 PowerShell 或 [macOS zsh](../../pc-flasher/macos.md) 中，从仓库根目录按上表顺序选择对应命令。`-B` 指定各自的构建输出目录，由构建工具创建。两种纯 BLE 方案均需最后加载 `sdkconfig.bleonly.defaults`。
 
 ```powershell
 # c3-4g-ble
@@ -237,7 +237,7 @@ idf.py -C firmware/pppos-probe -B build/vehicle-ble-s3 -D IDF_TARGET=esp32s3 -D 
 
 使用旧构建目录时，请核对实际 sdkconfig 中的 `CONFIG_BT_NIMBLE_MAX_CONNECTIONS=4` 和 `CONFIG_BT_CTRL_BLE_MAX_ACT=6`，已有配置不会自动套用新默认值。
 
-首次刷写可直接使用安卓手机 OTG（[车控配网助手 APK](../../README.md)）或 [Windows 刷机助手](../../pc-flasher/README.md)，选择与硬件匹配的方案一键刷入即可。
+首次刷写可选[安卓手机 OTG](../../README.md)、[Windows 刷机助手](../../pc-flasher/README.md)、[macOS 刷机助手](../../pc-flasher/macos.md)或[网页 USB 刷机](../../web-flasher/README.md)。请选择与硬件匹配的方案。网页助手只负责刷写，配网和授权请使用电脑或安卓助手。
 
 ## 原生 USB 与 UART0 双口配网协议
 

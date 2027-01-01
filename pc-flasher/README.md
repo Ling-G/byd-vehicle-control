@@ -1,19 +1,23 @@
 # QCBY ESP32 刷机与配网助手 v2.4.4
 
-在 Windows 10/11 x64 上双击 `dist/QCBY-ESP32-Flasher.exe`，默认浏览器会打开本机向导。只需复制这一个 EXE，无需安装 Python、ESP-IDF 或额外手机助手。使用时保持助手窗口打开。
+- **[macOS](macos.md)**　双击 `启动刷机助手.command`。需要 Python 3.10+，首次启动自动准备依赖和固件。
+- **Windows 10/11 x64**　双击 `dist/QCBY-ESP32-Flasher.exe`。只需复制这一个 EXE，无需安装 Python 或 ESP-IDF。
+- **[浏览器直接刷机](../web-flasher/README.md)**　桌面版 Chrome 或 Edge 打开打包好的 HTML，无需启动本地向导。配网和授权请回到电脑向导或安卓 OTG。
+
+两种桌面启动方式都会用默认浏览器打开本机向导。使用时保持助手窗口打开。
 
 ## 连接准备
 
-- 系统要求：仅支持 **Windows 10 / 11（64 位）**；Windows 7 缺少 Python 3.13 所需系统组件（`api-ms-win-core-path-l1-1-0.dll`），若仅有旧电脑请改用安卓手机 OTG 助手（`vehicle-control.apk`），已刷过固件的板子可直接网页 OTA 升级。
+- Windows 7 无法运行 EXE。可改用安卓手机 OTG 助手，已刷过兼容固件的板子可直接网页 OTA 升级。
 - 使用 USB 数据线。C3/S3 原生 USB Serial/JTAG 通常免驱。CH340、CP2102 转串口可能需要对应驱动。v2.4.4 双口固件同时支持原生 USB 与连接 UART0 的 CH340/CP2102/FTDI 转串口配网，刷完无需换线。
-- 首次运行若 SmartScreen 提示未知发布者，请先核实文件来源。确认可信后可在「更多信息」中选择「仍要运行」。
+- Windows 首次运行若 SmartScreen 提示未知发布者，请先核实文件来源。确认可信后可在「更多信息」中选择「仍要运行」。
 - 扫码需要联网，写入时电脑应能访问开发板。请使用可信网络，避免访客网络的设备隔离。
 
 ## 五步向导
 
 ### 1. 识别串口与芯片
 
-连接开发板，向导会尝试选择唯一候选串口并识别 C3 或 S3。连接多块板时手动选择目标。检测失败时先关闭串口监视器、检查数据线，再刷新串口。必要时按住 BOOT，短按 RESET，松开 BOOT 后重试。
+连接开发板，Windows 向导会尝试选择唯一候选串口并自动识别 C3 或 S3。[macOS](macos.md) 请选择新出现的 `/dev/cu.*` USB 串口，再点「检测芯片」。连接多块板时手动选择目标。检测失败时先关闭串口监视器、检查数据线，再刷新串口。必要时按住 BOOT，短按 RESET，松开 BOOT 后重试。
 
 已刷入兼容固件可选「跳过刷机，直接配 Wi-Fi」。已配网且知道管理地址和口令，可点「已有开发板？直接扫码写钥匙」直达第 5 步，手动填写连接信息。
 
@@ -49,7 +53,9 @@
 
 ## 自检与重新打包
 
-在 `pc-flasher/` 目录打开 PowerShell。以下两个参数分别使用。
+[macOS 自检与排错](macos.md#自检与排错)使用相同参数，无需打包 EXE。
+
+Windows 在 `pc-flasher/` 目录打开 PowerShell。以下两个参数分别使用。
 
 ```powershell
 .\dist\QCBY-ESP32-Flasher.exe --self-check
@@ -58,11 +64,11 @@
 
 `--self-check` 离线检查运行依赖、网页、Watch QR 和清单内 12 个固件镜像。`--no-browser` 启动本地服务并打印向导地址，启动时不打开浏览器。
 
-源码打包建议使用 Python 3.13 x64。脚本创建或复用 `.venv`，安装 `requirements.txt` 中的依赖和 PyInstaller，打包 `web/`、`watch-assets/`、`firmware-bundles/` 等资源。更新镜像时须同步 `firmware-bundles/manifest.json` 中的大小与 SHA-256。
+Windows 源码打包建议使用 Python 3.13 x64。脚本创建或复用 `.venv`，安装 `requirements.txt` 中的依赖和 PyInstaller，打包 `web/`、`watch-assets/`、`firmware-bundles/` 等资源。更新镜像时须同步 `firmware-bundles/manifest.json` 中的大小与 SHA-256。
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build_exe.ps1
-.\.venv\Scripts\python.exe -m unittest discover -v
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
 为兼容 Unicorn JIT 动态代码，脚本在打包后清除生成 EXE 的 PE 标志 `IMAGE_DLLCHARACTERISTICS_GUARD_CF`（`GUARD_CF`），重算校验和并运行成品自检。此操作仅针对该 EXE。模拟设备测试不覆盖实板刷写。
