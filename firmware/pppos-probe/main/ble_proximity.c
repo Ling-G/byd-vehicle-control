@@ -257,7 +257,7 @@ ble_crossing_t ble_proximity_observe(ble_proximity_logic_t *logic, int rssi, int
         logic->candidate = zone;
         logic->samples = 1;
         logic->since_ms = now_ms;
-    } else {
+    } else if (logic->samples < BLE_PROXIMITY_MIN_SAMPLES) {
         logic->samples++;
     }
     int min_samples = (zone == BLE_CROSSING_NEAR) ? logic->near_samples : BLE_PROXIMITY_MIN_SAMPLES;
@@ -284,16 +284,35 @@ ble_crossing_t ble_proximity_observe(ble_proximity_logic_t *logic, int rssi, int
     return zone;
 }
 
+bool ble_presence_receding(const ble_presence_t *p)
+{
+    // Both timestamps advance equally during a scan pause.
+    return p->logic.candidate == BLE_CROSSING_FAR && p->logic.samples >= 2 &&
+           p->timeout_base_ms - p->logic.since_ms >= BLE_PROXIMITY_HOLD_2_MS;
+}
+
+static bool outside_before_near(const ble_presence_t *p, int rssi, int64_t now)
+{
+    // The first approach may cross the middle band before three FAR reports.
+    return p->logic.stable == BLE_CROSSING_NONE && p->logic.candidate == BLE_CROSSING_FAR &&
+           rssi < p->logic.near && now - p->last_seen_ms <= BLE_NEAR_GAP_MS &&
+           now - p->logic.since_ms >= BLE_PROXIMITY_HOLD_2_MS;
+}
+
 void ble_presence_observe(ble_presence_t *p, const ble_automation_config_t *cfg, int rssi, int64_t now)
 {
     // Physical presence must keep changing even when the shared command
     // cooldown or a pending vehicle command prevents another action.
     if (!p->visible) ble_proximity_init(&p->logic, cfg->near, cfg->far, 0, false, false, cfg->near_samples);
+    else if (p->logic.candidate == BLE_CROSSING_NEAR && now - p->last_seen_ms > BLE_NEAR_GAP_MS)
+        ble_proximity_reset_candidate(&p->logic);
+    if (outside_before_near(p, rssi, now)) p->seen_outside = true;
     p->visible = true;
     p->last_seen_ms = p->timeout_base_ms = now;
     p->rssi = rssi;
     bool was_near = p->logic.stable == BLE_CROSSING_NEAR;
     ble_proximity_observe(&p->logic, rssi, now);
+    if (p->logic.stable == BLE_CROSSING_FAR) p->seen_outside = true;
     if (!was_near && p->logic.stable == BLE_CROSSING_NEAR) ++p->near_visit;
 }
 

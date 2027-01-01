@@ -77,6 +77,7 @@ typedef struct {
 #define BLE_RETRY_SAMPLE_FRESH_MS INT64_C(1000)
 #define BLE_AC_SAMPLE_FRESH_MS INT64_C(1000)
 #define BLE_AC_SAMPLE_WAIT_MS 1000
+#define BLE_NEAR_GAP_MS INT64_C(4000) // Maximum silence between approach samples.
 #define BLE_BOOT_CONNECTED_MS INT64_C(1500)
 #define BLE_BOOT_ADVERT_MS INT64_C(4000) // Paired phones can advertise less frequently than the RSSI poll.
 #define BLE_SCAN_SIGNAL_TIMEOUT_MS INT64_C(12000)
@@ -138,6 +139,7 @@ typedef struct {
     bool awaiting_phone_sample; // Role changed. Preserve the zone but never reuse head-unit measurements.
     bool connected_sample;
     bool irk_sample; // Only an advertisement resolved by the controller or host.
+    bool seen_outside; // Positive evidence since boot. Silence alone never sets it.
     uint32_t near_visit;
     int rssi;
     int64_t last_seen_ms, timeout_base_ms;
@@ -146,6 +148,7 @@ typedef struct {
 int ble_device_find(const ble_devices_t *list, const char *mac, const uint8_t *irk);
 int ble_device_put(ble_devices_t *list, const char *mac, const char *name, const uint8_t *irk);
 void ble_presence_observe(ble_presence_t *p, const ble_automation_config_t *cfg, int rssi, int64_t now);
+bool ble_presence_receding(const ble_presence_t *p);
 bool ble_any_near(const ble_presence_t *phones, unsigned count);
 
 void ble_automation_config_defaults(ble_automation_config_t *config);

@@ -219,6 +219,8 @@ static struct {
     ble_signal_stats_t stats[BLE_MAX_BOUND_DEVICES];
     int last_slot, departure_slot;
     bool far_waiting, unlock_waiting, lock_armed;
+    bool unlock_may_have_sent;
+    int64_t lock_rearm_after_ms;
     uint16_t stay_minutes;
     uint16_t appearance, gap_appearance, adv_appearance;
 #if CONFIG_IDF_TARGET_ESP32S3
@@ -515,10 +517,16 @@ static bool has_phone_locked(bool require_irk)
     return false;
 }
 
-static bool any_phone_near_locked(void)
+static bool phone_can_arrive_locked(const ble_presence_t *p)
+{
+    return !state.config.auto_unlock || p->seen_outside;
+}
+
+static bool any_eligible_phone_near_locked(void)
 {
     for (unsigned i = 0; i < state.devices.count; ++i)
         if (!slot_is_car(i) && !state.phones[i].awaiting_phone_sample &&
+            phone_can_arrive_locked(&state.phones[i]) &&
             state.phones[i].logic.stable == BLE_CROSSING_NEAR) return true;
     return false;
 }
@@ -822,6 +830,8 @@ static void reset_session_locked(void)
     state.retry_at_ms = 0;
     state.loss_lock_waiting = false;
     state.lock_armed = state.far_waiting = state.unlock_waiting = false;
+    state.unlock_may_have_sent = false;
+    state.lock_rearm_after_ms = 0;
     for (unsigned i = 0; i < state.devices.count; ++i) {
         ble_presence_t *p = &state.phones[i];
         memset(p, 0, sizeof(*p));
@@ -863,6 +873,8 @@ static void discard_triggers_locked(const char *reason)
     state.pending_trigger = BLE_CROSSING_NONE;
     state.loss_lock_waiting = state.far_waiting = state.unlock_waiting = false;
     state.watch_unlock_signal = false;
+    state.unlock_may_have_sent = false;
+    state.lock_rearm_after_ms = 0;
     cancel_retry_locked(reason);
 }
 
@@ -998,17 +1010,18 @@ static bool any_near_locked(void)
 // The physical state changes immediately, even during command cooldown.
 static void departed_locked(int slot, bool lost)
 {
-    if (!any_phone_near_locked()) {
+    if (!any_eligible_phone_near_locked()) {
         state.unlock_waiting = false;
         if (!slot_is_car(slot) && car_present_locked() && state.lock_armed)
             event_log_add("auto", 'I', "车机仍在场，暂不自动锁车");
     }
     if (any_near_locked()) {
-        if (!slot_is_car(slot) && any_phone_near_locked())
+        if (!slot_is_car(slot) && any_eligible_phone_near_locked())
             event_log_add("auto", 'I', "设备%d%s，其他手机或手表仍在车旁，暂不锁车",
                           slot + 1, lost ? "失联" : "远离");
         return;
     }
+    if (!state.lock_armed && !state.auto_pending) state.unlock_may_have_sent = false;
     state.logic.previous = BLE_CROSSING_NEAR;
     state.logic.stable = lost ? BLE_CROSSING_NONE : BLE_CROSSING_FAR;
     state.unlock_waiting = false;
@@ -1034,12 +1047,15 @@ static void observe_car_locked(int slot, int rssi, bool linked, int64_t now)
     p->awaiting_phone_sample = false;
     p->connected_sample = linked;
     p->irk_sample = false;
+    p->seen_outside = false;
     p->last_seen_ms = now;
     p->timeout_base_ms = scan_suspended_locked() ? state.radio_paused_ms : now;
     p->logic.stable = BLE_CROSSING_NEAR;
     ble_proximity_reset_candidate(&p->logic);
     state.loss_lock_waiting = state.far_waiting = false;
-    if (!state.stay_until_ms && state.config.auto_lock) state.lock_armed = true;
+    // A verified automatic lock can briefly wake the head unit.
+    if (!state.stay_until_ms && state.config.auto_lock && now >= state.lock_rearm_after_ms)
+        state.lock_armed = true;
 }
 
 // Diagnostic windows are per binding. Never reset proximity, command cooldown,
@@ -1193,7 +1209,7 @@ esp_err_t ble_monitor_set_car_role(const char *mac, bool car, const char **error
         p->awaiting_phone_sample = p->visible;
     }
     select_latest_phone_locked();
-    state.logic.stable = any_phone_near_locked() ? BLE_CROSSING_NEAR : BLE_CROSSING_NONE;
+    state.logic.stable = any_eligible_phone_near_locked() ? BLE_CROSSING_NEAR : BLE_CROSSING_NONE;
     xSemaphoreGive(ble_mutex);
     event_log_add("ble", 'I', "绑定设备 %d 已设为%s", slot + 1, car ? "车机（只阻止自动锁车）" : "手机");
     notify_worker();
@@ -1327,9 +1343,21 @@ static bool expire_signal_locked(int64_t now_ms)
     return true;
 }
 
+static bool approaching_locked(int64_t now)
+{
+    // A lone packet must not consume the entire lock retry budget.
+    for (unsigned i = 0; i < state.devices.count; ++i) {
+        const ble_presence_t *p = &state.phones[i];
+        if (p->visible && !p->awaiting_phone_sample && p->logic.candidate == BLE_CROSSING_NEAR &&
+                now - p->timeout_base_ms <= BLE_NEAR_GAP_MS) return true;
+    }
+    return false;
+}
+
 static void check_loss_lock_locked(int64_t now_ms)
 {
     if (state.stay_until_ms || (!state.loss_lock_waiting && !state.far_waiting) || any_near_locked() ||
+            approaching_locked(now_ms) ||
             state.auto_pending || state.retry_at_ms || state.pending_trigger != BLE_CROSSING_NONE ||
             scan_suspended_locked() || loss_guard_locked(now_ms) ||
             ble_proximity_cooldown_seconds(&state.logic, now_ms)) return;
@@ -1398,16 +1426,14 @@ static bool observe_bound_rssi_locked(int slot, int rssi, const char *source, co
     if (irk && p->visible && p->connected_sample && slot_link_locked(slot) &&
         now_ms - p->last_seen_ms <= 1500) return false;
     bool was_near = p->logic.stable == BLE_CROSSING_NEAR;
-    // Only a phone can unlock. A car slot still counts as presence elsewhere,
-    // so it keeps suppressing the automatic lock while it stays in the cabin.
-    bool occupied = any_phone_near_locked() || (was_near && p->awaiting_phone_sample);
-    // Waiting for cooldown is not a trigger. Once prepared, a door request
-    // retains its direction through queueing, authentication and bounded retries.
+    bool consecutive_near = was_near && p->rssi >= state.config.near &&
+                            now_ms - p->last_seen_ms <= BLE_NEAR_GAP_MS;
+    // The head unit can keep a visit open, but never counts as an arriving phone.
+    bool occupied = any_eligible_phone_near_locked() ||
+                    (was_near && p->awaiting_phone_sample && phone_can_arrive_locked(p));
+    // Capture the old intent before a confirmed return cancels the departure.
     bool waiting = state.loss_lock_waiting || state.far_waiting ||
                    state.pending_trigger != BLE_CROSSING_NONE || state.auto_pending || state.retry_at_ms;
-    if (rssi >= state.config.near) {
-        state.loss_lock_waiting = state.far_waiting = false;
-    }
     if ((!p->visible || p->awaiting_phone_sample) && ++state.preconnect_session == 0) ++state.preconnect_session;
     p->awaiting_phone_sample = false;
     if (!state.has_rssi) state.presence_session = state.preconnect_session;
@@ -1418,16 +1444,24 @@ static bool observe_bound_rssi_locked(int slot, int rssi, const char *source, co
     stats->source = source;
     log_later_signal_locked(slot, rssi, now_ms);
     bool near = p->logic.stable == BLE_CROSSING_NEAR;
-    // Do not rearm a one-shot loss lock while it is still in flight.
-    if (!state.stay_until_ms && state.config.auto_lock && near && rssi >= state.config.near &&
-            !(state.devices.count == 1 && state.auto_pending && state.auto_request.signal_loss))
-        state.lock_armed = true;
-    if (near && !occupied) {
+    bool eligible = phone_can_arrive_locked(p);
+    if (near && !was_near && !eligible)
+        event_log_add("auto", 'I', "设备%d 初次就在近区，等待远离后再自动解锁", slot + 1);
+    if (near && rssi >= state.config.near) {
+        state.loss_lock_waiting = state.far_waiting = false;
+        // A lone spike during a verified lock's cooldown is not a new visit.
+        if (!state.stay_until_ms && state.config.auto_lock &&
+                (now_ms >= state.lock_rearm_after_ms || consecutive_near))
+            state.lock_armed = true;
+    }
+    if (near && eligible && !occupied) {
         state.logic.previous = state.logic.stable;
         state.logic.stable = BLE_CROSSING_NEAR;
         ++state.approach_generation;
-        state.unlock_waiting = !state.stay_until_ms && state.config.auto_unlock && !waiting;
-    } else if (near && !was_near && occupied) {
+        bool repeat = state.unlock_may_have_sent && (waiting || car_present_locked());
+        state.unlock_waiting = !state.stay_until_ms && state.config.auto_unlock && !state.auto_pending && !repeat;
+        if (repeat) event_log_add("auto", 'I', "本轮已请求解锁，跳过重复解锁");
+    } else if (near && eligible && !was_near && occupied) {
         event_log_add("auto", 'I', "设备%d 已到车旁，已有设备在场，不重复解锁", slot + 1);
     } else if (was_near && !near) {
         departed_locked(slot, false);
@@ -1458,8 +1492,8 @@ static bool observe_bound_rssi_locked(int slot, int rssi, const char *source, co
                       rssi, source_label(source), state.config.near, state.config.far, (unsigned long)stats->irk_hits);
     }
     check_loss_lock_locked(now_ms);
-    if (!state.stay_until_ms && near && rssi >= state.config.near && state.unlock_waiting && !state.auto_pending &&
-            !state.retry_at_ms && state.pending_trigger == BLE_CROSSING_NONE && now_ms >= state.logic.next_command_ms) {
+    if (!state.stay_until_ms && near && eligible && rssi >= state.config.near && state.unlock_waiting &&
+            !state.auto_pending && !state.retry_at_ms && state.pending_trigger == BLE_CROSSING_NONE && now_ms >= state.logic.next_command_ms) {
         state.unlock_waiting = false;
         state.logic.next_command_ms = now_ms + state.logic.cooldown_ms;
         prepare_trigger_locked(BLE_CROSSING_NEAR, rssi, false);
@@ -2329,10 +2363,13 @@ static bool trigger_current_locked(const ble_auto_request_t *request, int64_t no
                !(ac ? boot_source_issue_locked(request->device, now) : boot_phone_issue_locked(request->device, now));
     }
     if (request->lock ? !state.config.auto_lock : !state.config.auto_unlock) return false;
+    if (request->approach_generation != state.approach_generation) return false;
+    if (request->lock && any_near_locked()) return false;
     if (request->signal_loss) return request->lock;
     if (!state.has_rssi || request->presence_session != state.presence_session) return false;
+    if (!request->lock) return any_eligible_phone_near_locked();
     const ble_presence_t *p = &state.phones[request->device];
-    return (p->visible && !p->awaiting_phone_sample) || (!request->lock && any_phone_near_locked());
+    return p->visible && !p->awaiting_phone_sample;
 }
 
 // These failures identify a pre-transmission problem. Rejections, missing
@@ -2362,11 +2399,14 @@ static bool refresh_unsent_locked(ble_auto_request_t *r)
 static bool schedule_retry_locked(ble_auto_request_t r, const char *reason, int64_t now, bool was_queued)
 {
     if (r.boot && !was_queued) return false; // Never defer a button press behind an unrelated owner.
-    // Only the first unsent Legacy approach may recover from an auth timeout.
-    // Let the monitor revalidate presence; a preconnection alone is not a trigger.
-    bool auth_timeout = was_queued && !r.lock && !r.retries && reason && !strcmp(reason, "ble_auth_timeout");
-    if ((!auth_timeout && !transient_before_tx(reason)) || r.retries >= 2 || !refresh_unsent_locked(&r)) return false;
+    // An unexpected response is distinct from an explicit rejection.
+    bool auth_retry = was_queued && !r.lock && !r.retries && reason &&
+                      (!strcmp(reason, "ble_auth_timeout") || (!r.boot && !strcmp(reason, "ble_auth_invalid")));
+    if ((!auth_retry && !transient_before_tx(reason)) || r.retries >= 2 || !refresh_unsent_locked(&r)) return false;
     int64_t due = now + (r.retries ? 2000 : 1000);
+    // After a direction veto, the next fresh NEAR sample is the recovery event.
+    if (was_queued && !r.lock && !r.boot && !r.retries && !strcmp(reason, "signal_changed") &&
+            ble_presence_receding(&state.phones[r.device])) due = now + 1;
     if (due * 1000 >= r.deadline_us) return false;
     // The primary lock can be unsent after the optional shutdown already ran.
     // Never replay an ancillary command on an executor-level retry.
@@ -2390,7 +2430,12 @@ static int matching_phone_locked(const ble_auto_request_t *r, int64_t now, int64
         if (slot_is_car(i) || p->awaiting_phone_sample || !p->visible || p->last_seen_ms < state.last_resume_ms || p->last_seen_ms < not_before ||
                 now - p->last_seen_ms >= signal_timeout_ms_locked()) continue;
         bool near = p->logic.stable == BLE_CROSSING_NEAR;
-        if (i != r->device && (r->lock || !near)) continue;
+        if (r->lock ? i != r->device : !near) continue;
+        if (!r->lock && (!p->seen_outside || ble_presence_receding(p))) continue;
+        if (!r->lock && r->retries) {
+            // A fresh sample selects the retry phone. Keep it through dispatch and write.
+            if (p->rssi < state.config.near || (!not_before && i != r->device)) continue;
+        }
         return i;
     }
     return -1;
@@ -2409,6 +2454,7 @@ static void collect_retry_locked(int64_t now)
         return;
     }
     if (now < state.retry_at_ms || scan_suspended_locked() || state.auto_pending ||
+            (r->lock && !r->boot && approaching_locked(now)) ||
             vehicle_operation_current() != VEHICLE_OP_IDLE) return;
     if (!r->signal_loss) {
         // Rechecking an old sample on a timer cannot authorize another unlock.
@@ -2440,6 +2486,8 @@ static const char *submit_trigger_locked(const ble_auto_request_t *automatic, in
     state.last_event.rssi = rssi;
     state.last_event.at_ms = now_epoch_ms();
     state.last_event_mono_ms = mono_ms;
+    if (!automatic->lock && (accepted || dry_run)) state.unlock_may_have_sent = true;
+    if (automatic->lock && dry_run) state.unlock_may_have_sent = false;
     if (dry_run) {
         state.last_event.state = "simulated";
         state.last_event.reason = "dry_run_recorded";
@@ -2552,7 +2600,8 @@ static void handle_pending_trigger(void)
         xSemaphoreGive(ble_mutex);
         return;
     }
-    if (!automatic.signal_loss && matching_phone_locked(&automatic, mono_ms, 0) < 0) {
+    if ((automatic.lock && !automatic.boot && approaching_locked(mono_ms)) ||
+            (!automatic.signal_loss && matching_phone_locked(&automatic, mono_ms, 0) < 0)) {
         xSemaphoreGive(ble_mutex);
         return;
     }
@@ -3155,7 +3204,7 @@ esp_err_t ble_monitor_unbind(const char *mac)
     // A list edit invalidates queued indices and must never simulate departure.
     discard_triggers_locked("config_changed");
     state.lock_armed = any_near_locked();
-    state.logic.stable = any_phone_near_locked() ? BLE_CROSSING_NEAR : BLE_CROSSING_NONE;
+    state.logic.stable = any_eligible_phone_near_locked() ? BLE_CROSSING_NEAR : BLE_CROSSING_NONE;
     select_latest_phone_locked();
     if (!state.has_rssi && !car_present_locked()) reset_session_locked();
     xSemaphoreGive(ble_mutex);
@@ -3249,6 +3298,8 @@ esp_err_t ble_monitor_update_config(bool auto_unlock, bool auto_lock, bool dry_r
     state.pending_trigger = BLE_CROSSING_NONE;
     cancel_retry_locked("config_changed");
     if (!saved || policy_changed) {
+        state.unlock_may_have_sent = false;
+        state.lock_rearm_after_ms = 0;
         state.loss_lock_waiting = state.far_waiting = state.unlock_waiting = false;
     }
     if (!state.config.auto_lock || new_lock_policy) state.lock_armed = false;
@@ -3298,6 +3349,7 @@ static const char *ac_signal_locked(const ble_auto_request_t *r, int64_t now, bo
     for (unsigned i = 0; i < state.devices.count; ++i) {
         if (r->boot && i != r->device) continue;
         const ble_presence_t *p = &state.phones[i];
+        if (!r->boot && (!p->seen_outside || ble_presence_receding(p))) continue;
         if (slot_is_car(i) || p->awaiting_phone_sample || !p->visible ||
             p->last_seen_ms > now || now - p->last_seen_ms >= signal_timeout_ms_locked()) continue;
         if (p->logic.stable != BLE_CROSSING_NEAR) {
@@ -3319,7 +3371,7 @@ static const char *ac_signal_locked(const ble_auto_request_t *r, int64_t now, bo
     return "";
 }
 
-// A change of direction alone never cancels a triggered automatic door command.
+// Revalidate direction before dispatch and again immediately before writing.
 static bool check_auto_signal(const ble_auto_request_t *automatic, const char *action,
                               const char **reason, bool writing, ble_unlock_sample_t *sample)
 {
@@ -3349,7 +3401,7 @@ static bool check_auto_signal(const ble_auto_request_t *automatic, const char *a
     } else if ((!unlock && strcmp(action, "lock") != 0) || !automatic->presence_session || automatic->lock == unlock ||
                !trigger_current_locked(automatic, now, false)) {
         why = "signal_changed";
-    } else if (state.resume_needs_sample || (automatic->lock && loss_guard_locked(now))) {
+    } else if (state.resume_needs_sample || (automatic->lock && (loss_guard_locked(now) || approaching_locked(now)))) {
         why = "signal_changed";
     } else if (!automatic->signal_loss && matching_phone_locked(automatic, now, 0) < 0) {
         why = "signal_changed";
@@ -3411,21 +3463,32 @@ void ble_monitor_on_control_update(const char *result, const char *reason, bool 
                                         reason && !strcmp(reason, "ble_ack");
             bool success = result && (!strcmp(result, "confirmed") ||
                            (!strcmp(result, "acknowledged") && reason && !strcmp(reason, "ble_ack")));
-            if (result && !strcmp(result, "not_sent")) {
-                retry_auth = schedule_retry_locked(state.auto_request, reason, now_ms, true) &&
-                             reason && !strcmp(reason, "ble_auth_timeout");
-            } else if (success && state.auto_request.lock && !state.auto_request.boot &&
-                       state.auto_request.approach_generation != state.approach_generation && state.config.auto_unlock &&
-                       state.auto_request.config_session == state.config_session && any_phone_near_locked()) {
-                // A separate return crossing occurred during this lock. Never replay
-                // an unlock receipt. The new crossing still needs fresh RSSI after cooldown.
-                state.unlock_waiting = true;
+            bool current = state.auto_request.config_session == state.config_session;
+            bool unsent = result && !strcmp(result, "not_sent");
+            if (success && current) {
+                state.unlock_may_have_sent = !state.auto_request.lock;
+                if (state.auto_request.lock && !state.auto_request.boot && state.config.auto_unlock &&
+                        !strcmp(result, "confirmed") && now_ms < state.logic.next_command_ms) {
+                    // Discard echoes that arrived while waiting for lock verification.
+                    state.lock_rearm_after_ms = state.logic.next_command_ms;
+                    state.lock_armed = state.far_waiting = state.loss_lock_waiting = false;
+                }
             }
+            if (unsent) {
+                if (current && !state.auto_request.lock) state.unlock_may_have_sent = false;
+                retry_auth = schedule_retry_locked(state.auto_request, reason, now_ms, true) &&
+                             reason && (!strcmp(reason, "ble_auth_timeout") || !strcmp(reason, "ble_auth_invalid"));
+            }
+            // A new visit needs its own request, a fresh strong sample and the original cooldown.
+            if (current && !state.auto_request.boot && (state.auto_request.lock ? success : unsent) &&
+                    state.auto_request.approach_generation != state.approach_generation &&
+                    state.config.auto_unlock && any_eligible_phone_near_locked())
+                state.unlock_waiting = true;
             state.auto_pending = false;
         }
     }
     xSemaphoreGive(ble_mutex);
-    if (retry_auth) event_log_add("auto", 'W', "解锁未发送，车机鉴权超时。1 秒后等待手机新信号重试");
+    if (retry_auth) event_log_add("auto", 'W', "解锁未发送，车机鉴权超时或回包异常。1 秒后等待手机新信号重试");
 }
 
 #if CONFIG_IDF_TARGET_ESP32S3
