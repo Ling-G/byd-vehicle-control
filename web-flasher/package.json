@@ -1,5 +1,5 @@
 {
-  "name": "qcby-web-flasher",
+  "name": "byd-vehicle-control-web-flasher",
   "private": true,
   "type": "module",
   "scripts": {

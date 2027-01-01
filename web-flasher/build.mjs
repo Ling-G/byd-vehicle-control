@@ -43,5 +43,5 @@ const html = (await text("index.html"))
   .replace("PROFILES", () => JSON.stringify(profiles).replaceAll("<", "\\u003c"))
   .replace("/* SCRIPT */", () => js.outputFiles[0].text);
 await mkdir("dist", {recursive: true});
-await writeFile("dist/QCBY-Web-Flasher.html", html);
-console.log("QCBY-Web-Flasher.html", version, Object.keys(profiles));
+await writeFile("dist/byd-vehicle-control-web-flasher.html", html);
+console.log("byd-vehicle-control-web-flasher.html", version, Object.keys(profiles));

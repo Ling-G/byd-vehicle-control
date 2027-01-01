@@ -3,7 +3,7 @@ body { margin:0; background:#f3f6fa; color:#162e49; font:15px/1.6 -apple-system,
 header,main { width:min(880px,92%); margin:auto }
 header,header strong,.local,.actions,label { display:flex; align-items:center }
 header { height:78px; justify-content:space-between; border-bottom:1px solid #d9e2ed }
-header strong { gap:9px; font-size:19px; letter-spacing:.6px }
+header strong { gap:9px; font-size:clamp(15px,4vw,19px); letter-spacing:-.2px }
 header svg { width:30px; color:#1468df }
 .local { color:#287269; gap:8px; font-size:13px }
 .local::before { content:""; width:7px; height:7px; border-radius:50%; background:#20a990 }
