@@ -104,9 +104,12 @@ class Wizard:
     @staticmethod
     def port_name(body):
         name = body.get("port")
-        if not isinstance(name, str) or not re.fullmatch(r"COM[1-9][0-9]{0,4}", name, re.IGNORECASE | re.ASCII):
-            raise OperationError("请选择有效的 COM 串口。")
-        return name.upper()
+        if isinstance(name, str):
+            if re.fullmatch(r"COM[1-9][0-9]{0,4}", name, re.IGNORECASE | re.ASCII):
+                return name.upper()
+            if re.fullmatch(r"/dev/cu[.][a-zA-Z0-9_.+-]+", name):
+                return name
+        raise OperationError("请选择有效的 USB 串口。")
 
     @staticmethod
     def flag(body, key, default):

@@ -85,10 +85,14 @@ class FirmwareBundles:
             raise ManifestError("bydseed.bin 缺少 BYDSEED1 标头。")
         return payload
 
-    def verify_all(self):
+    def entries(self):
         entries = [entry for profile in self.profiles.values() for entry in profile["files"]]
         if self.seed is not None:
             entries.append(self.seed)
+        return entries
+
+    def verify_all(self):
+        entries = self.entries()
         for entry in entries:
             self.verify(entry)
         return len(entries)

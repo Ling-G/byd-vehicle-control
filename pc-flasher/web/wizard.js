@@ -121,7 +121,9 @@ async function refreshPorts(tryDetection) {
   } finally {
     state.refreshing = false;
   }
-  if (tryDetection && autoPort && autoPort === $("ports").value && !state.autoTried.has(autoPort)) {
+  // A probe can reset a board. On macOS wait for an explicit click.
+  if (tryDetection && autoPort && !autoPort.startsWith("/dev/") &&
+      autoPort === $("ports").value && !state.autoTried.has(autoPort)) {
     await run(detect);
   }
 }
