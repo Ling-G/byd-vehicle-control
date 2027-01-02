@@ -103,6 +103,7 @@ bool ble_monitor_can_submit_auto(const ble_auto_request_t *automatic, const char
 bool ble_monitor_can_write_auto(const ble_auto_request_t *automatic, const char *action,
                                 const char **reason, ble_unlock_sample_t *sample);
 void ble_monitor_on_key_change(void);
+void ble_monitor_on_manual_control(void);
 void ble_monitor_on_control_update(const char *state, const char *reason, bool pending);
 void ble_monitor_set_wifi_state(bool enabled, bool joining);
 bool ble_monitor_set_ota_scan_paused(bool paused);
