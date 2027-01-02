@@ -217,7 +217,12 @@ static const char *queue_control(const char *action, const char *source, const b
     const char *reason = queue_control_locked(action, source, automatic, &legacy);
     xSemaphoreGive(state_mutex);
     if (reason) vehicle_operation_release(VEHICLE_OP_CONTROL);
-    else vehicle_control_wake();
+    else {
+        // Automatic admission already holds ble_mutex; only manual requests
+        // notify here, after releasing state_mutex.
+        if (!automatic) ble_monitor_on_manual_control();
+        vehicle_control_wake();
+    }
     return reason;
 }
 
