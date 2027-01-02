@@ -29,6 +29,8 @@
 4. 切换到「扫码写钥匙」页，生成比亚迪 Watch 授权二维码并用比亚迪官方 App 扫码，自动识别老钥匙或新钥匙并一键推送到开发板。
 
 ### 方式二：Windows 电脑助手（兼容 Android / iOS 手机）
+macOS 用户可从源码启动同一套电脑助手，见 [macOS 使用指南](pc-flasher/macos.md)；以下步骤以 Windows 成品为例。
+
 准备 **Windows 10/11 x64** 电脑（不支持 Windows 7；旧电脑请改用上方安卓 OTG 或网页 OTA）、USB 数据线和装有比亚迪官方 App 的手机（**Android 和 iOS 都能直接扫电脑屏幕上的二维码**）：
 1. 双击单文件 `QCBY-ESP32-Flasher.exe`，连接开发板原生 USB 接口并识别 ESP32-C3 或 ESP32-S3。
 2. 选择方案（`c3-4g-ble` / `c3-bleonly` / `s3-bleonly`）一键刷入（默认保留 NVS；已有旧版板子也可直接在网页后台上传 `ota-*-v2.4.4.bin` 完成 OTA 升级）。

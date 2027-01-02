@@ -454,6 +454,26 @@ class HttpTests(unittest.TestCase):
             return noise + response + packet("QCBY_EVENT", event="lan_ready", ssid=SSID, **network(url=self.ready_url))
         raise AssertionError("Unexpected USB command")
 
+    def test_mac_port_case_flash_and_reenumeration(self):
+        port, new_port = "/dev/cu.usbmodemAB01", "/dev/cu.usbmodemAB02"
+        self.ports[:] = [device(port)]
+        self.assertEqual(self.request("/api/detect", {"port": port})[1]["port"], port)
+        self.release_flash.set()
+        self.assertEqual(self.request("/api/flash", {"port": port, "bundleId": "c3-bleonly"})[0], 202)
+        self.assertEqual(self.job(lambda job: job["done"])["phase"], "complete")
+        self.erase_region.assert_not_called()
+        self.ports[:] = [device(new_port)]
+        self.assertEqual(self.request("/api/usb/hello", {"port": port})[1]["port"], new_port)
+        self.serial_factory.assert_called_with(new_port)
+
+    def test_mac_only_enumerated_callout_ports(self):
+        for name in ["/dev/cu.usbmodem1/../other", "/dev/tty.usbmodem1", "/dev/cu.", "/dev/null"]:
+            self.assertEqual(self.request("/api/detect", {"port": name})[0], 400)
+        self.assertEqual(self.request("/api/detect", {"port": "/dev/cu.SLAB_USBtoUART"})[0], 404)
+        self.serial_factory.assert_not_called()
+        self.ports[:] = [device("/dev/cu.SLAB_USBtoUART")]
+        self.assertEqual(self.request("/api/detect", {"port": self.ports[0].device})[0], 200)
+
     def test_full_mock_state_machine_with_reenumeration_and_log_redaction(self):
         stdout, stderr = io.StringIO(), io.StringIO()
         self.disconnect_at_reset = True
