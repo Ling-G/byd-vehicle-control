@@ -1,14 +1,13 @@
 # QCBY ESP32 刷机与配网助手 v2.4.4
 
 - **[macOS](macos.md)**　双击 `启动刷机助手.command`。需要 Python 3.10+，首次启动自动准备依赖和固件。
-- **Windows 10/11 x64**　双击 `dist/QCBY-ESP32-Flasher.exe`。只需复制这一个 EXE，无需安装 Python 或 ESP-IDF。
-- **[浏览器直接刷机](../web-flasher/README.md)**　桌面版 Chrome 或 Edge 打开打包好的 HTML，无需启动本地向导。配网和授权请回到电脑向导或安卓 OTG。
+- **Windows 10/11 x64**　双击 `dist/QCBY-ESP32-Flasher.exe`。只需复制这一个 EXE，无需安装 Python、ESP-IDF 或额外手机助手。
 
 两种桌面启动方式都会用默认浏览器打开本机向导。使用时保持助手窗口打开。
 
 ## 连接准备
 
-- Windows 7 无法运行 EXE。可改用安卓手机 OTG 助手，已刷过兼容固件的板子可直接网页 OTA 升级。
+- Windows EXE 仅支持 **Windows 10 / 11（64 位）**；Windows 7 缺少 Python 3.13 所需系统组件（`api-ms-win-core-path-l1-1-0.dll`），若仅有旧电脑请改用安卓手机 OTG 助手（`vehicle-control.apk`），已刷过固件的板子可直接网页 OTA 升级。
 - 使用 USB 数据线。C3/S3 原生 USB Serial/JTAG 通常免驱。CH340、CP2102 转串口可能需要对应驱动。v2.4.4 双口固件同时支持原生 USB 与连接 UART0 的 CH340/CP2102/FTDI 转串口配网，刷完无需换线。
 - Windows 首次运行若 SmartScreen 提示未知发布者，请先核实文件来源。确认可信后可在「更多信息」中选择「仍要运行」。
 - 扫码需要联网，写入时电脑应能访问开发板。请使用可信网络，避免访客网络的设备隔离。
@@ -68,7 +67,10 @@ Windows 源码打包建议使用 Python 3.13 x64。脚本创建或复用 `.venv`
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build_exe.ps1
+.\.venv\Scripts\python.exe -m unittest discover -v
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
+
+第一条测试命令执行根目录原有的测试，第二条执行新增的 `tests/` 目录测试。两组都需要通过。
 
 为兼容 Unicorn JIT 动态代码，脚本在打包后清除生成 EXE 的 PE 标志 `IMAGE_DLLCHARACTERISTICS_GUARD_CF`（`GUARD_CF`），重算校验和并运行成品自检。此操作仅针对该 EXE。模拟设备测试不覆盖实板刷写。

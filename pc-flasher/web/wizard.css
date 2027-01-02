@@ -29,7 +29,7 @@ p { color: var(--muted); }
 .topbar { background: #0d161f; border-bottom: 1px solid var(--line); }
 .topbar-inner, .brand { display: flex; align-items: center; }
 .topbar-inner { min-height: 66px; justify-content: space-between; gap: 12px; }
-.brand { gap: 11px; font-weight: 750; letter-spacing: 0; }
+.brand { gap: 11px; font-weight: 750; letter-spacing: .08em; }
 .brand-mark { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 9px; background: var(--amber); color: var(--bg); font: 800 21px/1 system-ui, sans-serif; }
 .brand-divider { width: 1px; height: 21px; background: var(--line); margin-inline: 3px; }
 .brand-name { color: var(--muted); font-size: .82rem; letter-spacing: 0; }
@@ -135,7 +135,6 @@ pre { color: var(--text); overflow: auto; max-height: 180px; white-space: pre-wr
 @media (max-width: 520px) {
   .steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .shell { width: calc(100% - 24px); }
-  .brand { font-size: 14px; gap: 7px; }
   .brand-name, .brand-divider { display: none; }
   .firmware { grid-template-columns: minmax(0, 1fr); }
   .button { padding-inline: 10px; }
